@@ -355,8 +355,10 @@ function renderInbox(){
   const fresh=all.filter(d=>!d.status).length;
   $("#inboxCount").hidden=!fresh;$("#inboxCount").textContent=fresh+" new";
   const ready=all.filter(d=>String(d.status||"").toLowerCase()==="approve").length;
-  $("#buildMsg").innerHTML=ready?`<b>${ready} approved</b> and waiting to be built. Claude builds them at 5 PM, or tap below to do it now.`:"Nothing approved is waiting. Approve something below, then tap here to have it built now instead of at 5 PM.";
-  $("#buildNow").disabled=!ready;
+  $("#buildMsg").innerHTML=!ready?"Nothing approved is waiting. Approve something below, then tap here to have it built now instead of at 5 PM.":
+    buildReq?`<b>Build requested</b> ${esc(when(buildReq))}. Claude picks it up within 15 minutes; items switch to Done when they're live.`:
+    `<b>${ready} approved</b> and waiting to be built. Claude builds them at 5 PM, or tap below to do it now.`;
+  $("#buildNow").disabled=!ready||!!buildReq;
   const label={approve:"Approved — Claude will make the change",skip:"Skipped",done:"Done"};
   const bname=id=>(boards.find(b=>b.id===id)||{}).title||"";
   $("#inbox").innerHTML=all.length?all.map(d=>{const st=String(d.status||"").toLowerCase();return `<div class="fbitem">
@@ -366,13 +368,14 @@ function renderInbox(){
      `<label class="f" style="margin:0"><input data-note="${esc(d.id)}" placeholder="Note to Claude (optional)"></label><div class="row"><button class="btn" data-skip="${esc(d.id)}">Skip</button><button class="btn primary" data-approve="${esc(d.id)}">Approve</button></div>`}
     ${d.reply?`<div class="reply"><b>Reply sent:</b> ${esc(d.reply)}</div>`:""}</div>`}).join(""):`<p class="d">No feedback yet.</p>`;
 }
-const CHAT="https://claude.ai/code/session_01BALtXiCxfZg33thfDxPiD8";
+let buildReq="";
 $("#buildNow").onclick=async()=>{
-  const msg="Build the approved Wobbly Task Board changes now.";
-  let copied=false;try{await navigator.clipboard.writeText(msg);copied=true}catch(e){}
-  openSheet(`<h3>Build now</h3><p>${copied?"Copied this message for you:":"Send Claude this message:"}</p><div class="note"><p><b>${esc(msg)}</b></p></div><p class="d">Tap below to open your Claude chat, paste it and send. Claude builds the approved changes and publishes them to this app — usually within a few minutes.</p><div class="row"><button class="btn" id="bnClose">Close</button><a class="btn primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${CHAT}" target="_blank" rel="noopener" id="bnGo">Open Claude chat</a></div>`,()=>{$("#bnClose").onclick=closeSheet;$("#bnGo").onclick=()=>setTimeout(closeSheet,300)});
+  const b=$("#buildNow");b.disabled=true;b.textContent="Sending…";
+  try{const st=await call("requestBuild",owner);buildReq=st.requested||"";renderInbox();alertBar("Sent to Claude. It starts within 15 minutes.")}
+  catch(e){alertBar("Couldn't send — try again.")}
+  b.textContent="Build approved changes now";renderInbox();
 };
-async function loadInbox(){if(!isOwner)return;try{inbox=await call("ownerFeedback",owner);renderInbox()}catch(e){}}
+async function loadInbox(){if(!isOwner)return;try{inbox=await call("ownerFeedback",owner);try{buildReq=(await (await fetch(API+"?action=buildStatus")).json()).data.requested||""}catch(e){}renderInbox()}catch(e){}}
 $("#inbox").addEventListener("click",async e=>{
   const a=e.target.closest("[data-approve]"),s=e.target.closest("[data-skip]");if(!a&&!s)return;
   const id=(a||s).dataset[a?"approve":"skip"],n=document.querySelector(`[data-note="${CSS.escape(id)}"]`);
