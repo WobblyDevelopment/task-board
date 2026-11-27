@@ -114,6 +114,7 @@ h2.sec{font-size:30px;margin:26px 0 10px}
 .lanes.three{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 .lanerow{display:flex;gap:8px;margin-bottom:8px}
 .lanerow input{flex:1}
+button:disabled{opacity:.5;cursor:default}
 </style></head>
 <body>
 <div class="wrap">
@@ -125,6 +126,7 @@ h2.sec{font-size:30px;margin:26px 0 10px}
     <section id="inboxSec" hidden>
       <h2 class="sec">Feedback inbox <span class="pri" id="inboxCount" hidden></span></h2>
       <p class="d" style="margin:-4px 0 12px">Only you see this. Approve what you want changed and add a note if you want it done a certain way. Claude checks approved items every day at 5 PM.</p>
+      <div class="note" id="buildBox"><p id="buildMsg"></p><div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn primary" id="buildNow">Build approved changes now</button></div></div>
       <div id="inbox"></div>
     </section>
   </div>
@@ -352,6 +354,9 @@ function renderInbox(){
   const all=inbox.slice().sort((a,b)=>rank(a)-rank(b)||String(b.at).localeCompare(String(a.at)));
   const fresh=all.filter(d=>!d.status).length;
   $("#inboxCount").hidden=!fresh;$("#inboxCount").textContent=fresh+" new";
+  const ready=all.filter(d=>String(d.status||"").toLowerCase()==="approve").length;
+  $("#buildMsg").innerHTML=ready?`<b>${ready} approved</b> and waiting to be built. Claude builds them at 5 PM, or tap below to do it now.`:"Nothing approved is waiting. Approve something below, then tap here to have it built now instead of at 5 PM.";
+  $("#buildNow").disabled=!ready;
   const label={approve:"Approved — Claude will make the change",skip:"Skipped",done:"Done"};
   const bname=id=>(boards.find(b=>b.id===id)||{}).title||"";
   $("#inbox").innerHTML=all.length?all.map(d=>{const st=String(d.status||"").toLowerCase();return `<div class="fbitem">
@@ -361,6 +366,12 @@ function renderInbox(){
      `<label class="f" style="margin:0"><input data-note="${esc(d.id)}" placeholder="Note to Claude (optional)"></label><div class="row"><button class="btn" data-skip="${esc(d.id)}">Skip</button><button class="btn primary" data-approve="${esc(d.id)}">Approve</button></div>`}
     ${d.reply?`<div class="reply"><b>Reply sent:</b> ${esc(d.reply)}</div>`:""}</div>`}).join(""):`<p class="d">No feedback yet.</p>`;
 }
+const CHAT="https://claude.ai/code/session_01BALtXiCxfZg33thfDxPiD8";
+$("#buildNow").onclick=async()=>{
+  const msg="Build the approved Wobbly Task Board changes now.";
+  let copied=false;try{await navigator.clipboard.writeText(msg);copied=true}catch(e){}
+  openSheet(`<h3>Build now</h3><p>${copied?"Copied this message for you:":"Send Claude this message:"}</p><div class="note"><p><b>${esc(msg)}</b></p></div><p class="d">Tap below to open your Claude chat, paste it and send. Claude builds the approved changes and publishes them to this app — usually within a few minutes.</p><div class="row"><button class="btn" id="bnClose">Close</button><a class="btn primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${CHAT}" target="_blank" rel="noopener" id="bnGo">Open Claude chat</a></div>`,()=>{$("#bnClose").onclick=closeSheet;$("#bnGo").onclick=()=>setTimeout(closeSheet,300)});
+};
 async function loadInbox(){if(!isOwner)return;try{inbox=await call("ownerFeedback",owner);renderInbox()}catch(e){}}
 $("#inbox").addEventListener("click",async e=>{
   const a=e.target.closest("[data-approve]"),s=e.target.closest("[data-skip]");if(!a&&!s)return;
