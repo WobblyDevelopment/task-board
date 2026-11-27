@@ -122,6 +122,11 @@ h2.sec{font-size:30px;margin:26px 0 10px}
     <p class="status" id="status">Loading…</p>
     <div class="boards" id="boards"></div>
     <button class="btn ghost" id="newBoard">+ New board</button>
+    <section id="inboxSec" hidden>
+      <h2 class="sec">Feedback inbox <span class="pri" id="inboxCount" hidden></span></h2>
+      <p class="d" style="margin:-4px 0 12px">Only you see this. Approve what you want changed and add a note if you want it done a certain way. Claude checks approved items every day at 5 PM.</p>
+      <div id="inbox"></div>
+    </section>
   </div>
   <div id="board" hidden>
     <a class="back" href="#">← All boards</a>
@@ -151,9 +156,10 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const PEOPLE=["Ryan","Kory","Chuck"];
 const FB_TOPICS=["Something broke","Wording is wrong","Task missing","Too many taps","Idea"];
-let boards=[],jobs=[],tasks=[],fb=[],filter="all",loaded=false,busy=0,me="",cur="";
-try{me=localStorage.getItem("tb.me")||""}catch(e){}
-try{const c=JSON.parse(localStorage.getItem("tb.cache")||"null");if(c){boards=c.boards||[];jobs=c.jobs||[];tasks=c.tasks||[];fb=c.feedback||[]}}catch(e){}
+let boards=[],jobs=[],tasks=[],fb=[],inbox=[],owner="",isOwner=false,filter="all",loaded=false,busy=0,me="",cur="";
+try{me=localStorage.getItem("tb.me")||"";owner=localStorage.getItem("tb.owner")||""}catch(e){}
+{const m=location.hash.match(/^#owner=([a-f0-9]{20,})$/i);if(m){owner=m[1];try{localStorage.setItem("tb.owner",owner)}catch(e){}history.replaceState(null,"",location.pathname+location.search)}}
+try{const c=JSON.parse(localStorage.getItem("tb.cache")||"null");if(c){boards=c.boards||[];jobs=c.jobs||[];tasks=c.tasks||[]}}catch(e){}
 const when=t=>{if(!t)return"";const d=new Date(t);return isNaN(d)?"":d.toLocaleString([], {weekday:"short",month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})};
 const whoList=t=>String(t.who||"").split(",").map(s=>s.trim()).filter(p=>PEOPLE.includes(p));
 const isDone=t=>t.done===true||String(t.done).toUpperCase()==="TRUE";
@@ -163,7 +169,7 @@ const boardJobs=id=>jobs.filter(j=>(j.board||"two-weeks")===id);
 const boardTasks=id=>{const ids=new Set(boardJobs(id).map(j=>j.id));return tasks.filter(t=>ids.has(t.job))};
 const setStatus=(t,err)=>{const s=$("#status");s.textContent=t;s.classList.toggle("err",!!err);s.hidden=!t};
 const call=async(fn,...args)=>{busy++;try{const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:fn,args})});const j=await r.json();if(!j.ok)throw new Error(j.error||"Server error");return j.data}finally{busy--}};
-const apply=d=>{if(!d)return;boards=d.boards||[];jobs=d.jobs||[];tasks=d.tasks||[];fb=d.feedback||[];loaded=true;setStatus("");try{localStorage.setItem("tb.cache",JSON.stringify(d))}catch(e){}render()};
+const apply=d=>{if(!d)return;boards=d.boards||[];jobs=d.jobs||[];tasks=d.tasks||[];loaded=true;setStatus("");try{localStorage.setItem("tb.cache",JSON.stringify(d))}catch(e){}render()};
 
 const setMe=p=>{me=p;try{localStorage.setItem("tb.me",me)}catch(err){}};
 function askWho(title,cb){
@@ -312,7 +318,8 @@ $("#newBoard").onclick=()=>boardSheet(null);
 $("#editBoard").onclick=()=>boardSheet(boards.find(x=>x.id===cur));
 
 let fbTopic="";
-function fbSheet(){
+async function fbSheet(){
+  if(me){try{fb=await call("myFeedback",me)}catch(e){}}
   const mine=fb.filter(d=>me&&d.by===me).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   const st=s=>({approve:"Approved, change coming",done:"Done",skip:"Reviewed"}[String(s).toLowerCase()]||"Not looked at yet");
   openSheet(`<h3>Feedback</h3>
@@ -330,16 +337,41 @@ function fbSheet(){
     $("#fSend").onclick=async()=>{
       const text=$("#fText").value.trim();if(!text){$("#fMsg").textContent="Type what you'd change first.";return}
       if(!me){$("#fMsg").textContent="Tap your name above first.";return}
+      if($("#fSend").disabled)return;$("#fSend").disabled=true;
       $("#fMsg").textContent="Sending…";
-      try{apply(await call("sendFeedback",{text,topic:fbTopic,by:me||"Someone",board:cur}));fbTopic="";closeSheet();alertBar("Feedback sent. Thanks.")}
-      catch(e){$("#fMsg").textContent="Couldn't send — try again."}
+      try{apply(await call("sendFeedback",{text,topic:fbTopic,by:me||"Someone",board:cur}));fbTopic="";closeSheet();alertBar("Feedback sent. Thanks.");if(isOwner)loadInbox()}
+      catch(e){$("#fMsg").textContent="Couldn't send — try again.";$("#fSend").disabled=false}
     };
   });
 }
 $("#fbOpen").onclick=fbSheet;
 
+function renderInbox(){
+  $("#inboxSec").hidden=!isOwner;if(!isOwner)return;
+  const rank=d=>!d.status?1:String(d.status).toLowerCase()==="done"?3:2;
+  const all=inbox.slice().sort((a,b)=>rank(a)-rank(b)||String(b.at).localeCompare(String(a.at)));
+  const fresh=all.filter(d=>!d.status).length;
+  $("#inboxCount").hidden=!fresh;$("#inboxCount").textContent=fresh+" new";
+  const label={approve:"Approved — Claude will make the change",skip:"Skipped",done:"Done"};
+  const bname=id=>(boards.find(b=>b.id===id)||{}).title||"";
+  $("#inbox").innerHTML=all.length?all.map(d=>{const st=String(d.status||"").toLowerCase();return `<div class="fbitem">
+    <div><b>${esc(d.topic||"Feedback")}</b> <span class="m">· ${esc(d.by||"Someone")} · ${esc(when(d.at))}${bname(d.board)?" · "+esc(bname(d.board)):""}</span></div>
+    <div>${esc(d.text)}</div>
+    ${st?`<div class="m"><b>${esc(label[st]||st)}</b>${d.note?` · your note: ${esc(d.note)}`:""}</div>`:
+     `<label class="f" style="margin:0"><input data-note="${esc(d.id)}" placeholder="Note to Claude (optional)"></label><div class="row"><button class="btn" data-skip="${esc(d.id)}">Skip</button><button class="btn primary" data-approve="${esc(d.id)}">Approve</button></div>`}
+    ${d.reply?`<div class="reply"><b>Reply sent:</b> ${esc(d.reply)}</div>`:""}</div>`}).join(""):`<p class="d">No feedback yet.</p>`;
+}
+async function loadInbox(){if(!isOwner)return;try{inbox=await call("ownerFeedback",owner);renderInbox()}catch(e){}}
+$("#inbox").addEventListener("click",async e=>{
+  const a=e.target.closest("[data-approve]"),s=e.target.closest("[data-skip]");if(!a&&!s)return;
+  const id=(a||s).dataset[a?"approve":"skip"],n=document.querySelector(`[data-note="${CSS.escape(id)}"]`);
+  (a||s).disabled=true;
+  try{inbox=await call("decideFeedback",owner,id,a?"approve":"skip",n?n.value.trim():"");renderInbox()}catch(err){(a||s).disabled=false;alertBar("Couldn't save that — try again.")}
+});
+(async()=>{if(!owner)return;try{isOwner=await call("checkOwner",owner)}catch(e){}if(isOwner)loadInbox();else{try{localStorage.removeItem("tb.owner")}catch(e){}}})();
+
 render();
-const load=async()=>{if(busy||$("#layer").innerHTML)return;try{apply(await call("getAll"))}catch(e){if(!loaded)setStatus("Couldn't load the boards — check your signal and refresh.",true)}};
+const load=async()=>{if(busy||$("#layer").innerHTML)return;if(isOwner&&!cur)loadInbox();try{apply(await call("getAll"))}catch(e){if(!loaded)setStatus("Couldn't load the boards — check your signal and refresh.",true)}};
 load();setInterval(load,20000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 }
