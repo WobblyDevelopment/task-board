@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Task Board</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#121417">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Task Board">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain shop-floor clarity, no fluff
+   IDEA: a work-order traveler clipped to a board, punched as jobs get done
+   PICTURE: the shared checklist itself, with a progress gauge per job
+   COLOUR and TYPE: white paper, graphite ink, safety orange accent; Barlow Condensed + Barlow
+   LAYOUT: home lists boards as cards; a board shows progress, notes, lanes, contacts; one column on phones */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef0f2,#121417);--card:light-dark(#ffffff,#1c2025);--ink:light-dark(#1b1f24,#e9ecef);
+--mute:light-dark(#5d6670,#9aa3ad);--line:light-dark(#dde1e5,#2c323a);--acc:#f26b1d;--acc2:light-dark(#c2410c,#ff8a47);
+--ok:light-dark(#2f7d4f,#5cc58a);--bad:light-dark(#b42318,#ff7b6e);--ryan:light-dark(#1d5fd1,#7aa7ff);--kory:light-dark(#8a3fc7,#c79bff);--chuck:light-dark(#5b6472,#a3abb5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+.wrap{max-width:1180px;margin:0 auto;padding:calc(clamp(16px,3vw,40px) + env(safe-area-inset-top)) max(4vw,14px) 110px}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,46px)}
+.sub{color:var(--mute);margin:6px 0 0}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end;margin-bottom:16px}
+.gauge{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 18px;min-width:230px}
+.gauge b{font:700 34px/1 "Barlow Condensed",sans-serif}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .35s}
+.note{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--acc);border-radius:10px;padding:12px 16px;margin-bottom:14px}
+.note p{margin:2px 0}
+.status{color:var(--mute);font-size:14px;margin:0 0 10px}
+.status.err{color:var(--bad)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.btn,.filters button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.ghost{background:transparent;border-style:dashed;color:var(--mute);width:100%;border-radius:10px}
+.btn.danger{color:var(--bad)}
+.filters button[aria-pressed=true],.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.lanes{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
+.lane>h2{font-size:30px;display:flex;align-items:center;gap:10px;margin:4px 0 10px}
+.pri{font:600 13px Barlow,sans-serif;background:var(--acc);color:#fff;border-radius:6px;padding:2px 8px}
+.job{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden}
+.jh{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.jh h3{font-size:24px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.jh h3 span{font:600 15px Barlow,sans-serif;color:var(--mute)}
+.jh p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.jh .bar{height:6px}
+.job.done .jh h3{color:var(--ok)}
+ul{list-style:none;margin:0;padding:4px 0}
+li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start}
+li label{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:9px 4px 9px 16px;cursor:pointer;align-items:start}
+.edit{background:none;border:0;color:var(--mute);font:600 14px Barlow,sans-serif;min-width:52px;min-height:44px;cursor:pointer;border-radius:8px}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:26px;height:26px;margin:0;border:2px solid var(--mute);border-radius:6px;display:grid;place-content:center;cursor:pointer;background:var(--card)}
+input[type=checkbox]:checked{background:var(--ok);border-color:var(--ok)}
+input[type=checkbox]:checked::after{content:"";width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.t{display:block}.d{display:block;font-size:14px;color:var(--mute)}
+li.ck .t{text-decoration:line-through;color:var(--mute)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.tag{font-size:13px;font-weight:600;padding:1px 8px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.Ryan{color:var(--ryan)}.Kory{color:var(--kory)}.Chuck{color:var(--chuck)}.when{color:var(--acc2)}
+.by{font-size:13px;color:var(--ok)}
+li.hide{display:none}
+.addrow{padding:6px 12px 12px}
+.contacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:8px}
+.contacts .job{padding:14px 16px}
+.contacts h3{font-size:22px;margin-bottom:4px}
+.contacts p{margin:2px 0;font-size:15px;overflow-wrap:anywhere}
+.contacts a{color:var(--acc2)}
+h2.sec{font-size:30px;margin:26px 0 10px}
+.fbitem{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;display:grid;gap:6px}
+.fbitem .m{font-size:13px;color:var(--mute)}
+.reply{border-left:3px solid var(--ok);padding-left:8px;font-size:15px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+/* sheet (form panel) */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20}
+.sheet{position:fixed;z-index:21;left:50%;bottom:0;transform:translateX(-50%);width:min(560px,100%);max-height:88vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.2)}
+@media(min-width:700px){.sheet{bottom:auto;top:8vh;border-radius:16px}}
+.sheet h3{font-size:26px;margin-bottom:10px}
+.f{display:block;margin:10px 0}
+.f>span{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
+.f input,.f select,.f textarea{width:100%;font:16px Barlow,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:600 15px Barlow,sans-serif;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.sheet .row{margin-top:14px}
+.msg{font-size:14px;color:var(--mute);min-height:20px}
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:10;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+@media(max-width:820px){.lanes{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top{grid-template-columns:minmax(0,1fr)}.gauge{min-width:0}.lane>h2,h2.sec{font-size:26px}.jh h3{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+
+.home-h{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px;margin-bottom:16px}
+.bcard{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--acc);border-radius:14px;padding:16px 18px}
+.bcard:active{transform:scale(.99)}
+.bcard h3{font-size:26px}
+.bcard p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.bstats{display:flex;justify-content:space-between;gap:8px;margin-top:10px;font-size:14px;color:var(--mute)}
+.bstats b{color:var(--ink)}
+.mine{margin-top:6px;font-size:14px}
+.back{display:inline-flex;align-items:center;min-height:44px;color:var(--acc2);font-weight:600;text-decoration:none;margin-bottom:4px}
+.boardtools{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 14px}
+.lanes.one{grid-template-columns:minmax(0,1fr)}
+.lanes.three{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.lanerow{display:flex;gap:8px;margin-bottom:8px}
+.lanerow input{flex:1}
+</style></head>
+<body>
+<div class="wrap">
+  <div id="home">
+    <div class="home-h"><div><h1>Task Board</h1><p class="sub">Every list in one place. Tap a board to open it.</p></div></div>
+    <p class="status" id="status">Loading…</p>
+    <div class="note" id="whoBar"><p></p><div class="chips" id="whoChips" style="margin-top:8px"></div></div>
+    <div class="boards" id="boards"></div>
+    <button class="btn ghost" id="newBoard">+ New board</button>
+  </div>
+  <div id="board" hidden>
+    <a class="back" href="#">← All boards</a>
+    <div class="top">
+      <div><h1 id="bTitle"></h1><p class="sub" id="bSub"></p></div>
+      <div class="gauge" aria-live="polite"><b id="pct">0%</b> done<div class="bar"><i id="pbar"></i></div><div class="d" id="cnt"></div></div>
+    </div>
+    <div class="boardtools"><button class="btn" id="editBoard">Edit board</button></div>
+    <div class="note" id="bNotes" hidden></div>
+    <div class="filters" role="group" aria-label="Show tasks for">
+      <button data-f="all" aria-pressed="true">Everyone</button>
+      <button data-f="Ryan" aria-pressed="false">Ryan</button>
+      <button data-f="Kory" aria-pressed="false">Kory</button>
+      <button data-f="Chuck" aria-pressed="false">Chuck</button>
+      <button data-f="open" aria-pressed="false">Not done yet</button>
+    </div>
+    <div class="lanes" id="lanes"></div>
+    <div id="contactsWrap" hidden><h2 class="sec">Contacts</h2><div class="contacts" id="contacts"></div></div>
+  </div>
+</div>
+<button class="btn primary fab" id="fbOpen">Feedback</button>
+<div id="layer"></div>
+<script>
+{
+const API="https://script.google.com/macros/s/AKfycby3c6sSLBXGBSn6iQT8eGOhBqDzcU3yYOHLuBtvNzelsI6XnaqoOy1Z4OH8WuKMo0A/exec";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PEOPLE=["Ryan","Kory","Chuck"];
+const FB_TOPICS=["Something broke","Wording is wrong","Task missing","Too many taps","Idea"];
+let boards=[],jobs=[],tasks=[],fb=[],filter="all",loaded=false,busy=0,me="",cur="";
+try{me=localStorage.getItem("tb.me")||""}catch(e){}
+try{const c=JSON.parse(localStorage.getItem("tb.cache")||"null");if(c){boards=c.boards||[];jobs=c.jobs||[];tasks=c.tasks||[];fb=c.feedback||[]}}catch(e){}
+const when=t=>{if(!t)return"";const d=new Date(t);return isNaN(d)?"":d.toLocaleString([], {weekday:"short",month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})};
+const whoList=t=>String(t.who||"").split(",").map(s=>s.trim()).filter(p=>PEOPLE.includes(p));
+const isDone=t=>t.done===true||String(t.done).toUpperCase()==="TRUE";
+const parse=(s,d)=>{try{const v=JSON.parse(s);return Array.isArray(v)?v:d}catch(e){return d}};
+const lanesOf=b=>{const l=parse(b&&b.lanes,[]);return l.length?l:[{id:"main",title:"Tasks",tag:""}]};
+const boardJobs=id=>jobs.filter(j=>(j.board||"two-weeks")===id);
+const boardTasks=id=>{const ids=new Set(boardJobs(id).map(j=>j.id));return tasks.filter(t=>ids.has(t.job))};
+const setStatus=(t,err)=>{const s=$("#status");s.textContent=t;s.classList.toggle("err",!!err);s.hidden=!t};
+const call=async(fn,...args)=>{busy++;try{const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:fn,args})});const j=await r.json();if(!j.ok)throw new Error(j.error||"Server error");return j.data}finally{busy--}};
+const apply=d=>{if(!d)return;boards=d.boards||[];jobs=d.jobs||[];tasks=d.tasks||[];fb=d.feedback||[];loaded=true;setStatus("");try{localStorage.setItem("tb.cache",JSON.stringify(d))}catch(e){}render()};
+
+function renderWho(){
+  $("#whoChips").innerHTML=PEOPLE.map(p=>`<button type="button" class="chip" data-me="${p}" aria-pressed="${p===me}">${p}</button>`).join("");
+  $("#whoBar p").innerHTML=me?`Using this as <b>${esc(me)}</b>. Tap to switch.`:`<b>Who's using this phone?</b> Pick your name so check marks show who did them.`;
+}
+$("#whoChips").onclick=e=>{const c=e.target.closest("[data-me]");if(!c)return;me=c.dataset.me;try{localStorage.setItem("tb.me",me)}catch(err){}renderWho();render()};
+
+function render(){
+  cur=decodeURIComponent(location.hash.slice(1));
+  const b=boards.find(x=>x.id===cur);
+  $("#home").hidden=!!b;$("#board").hidden=!b;
+  if(b)renderBoard(b);else renderHome();
+}
+function renderHome(){
+  document.title="Task Board";
+  const bs=boards.slice().sort((a,b)=>Number(a.order||0)-Number(b.order||0));
+  $("#boards").innerHTML=bs.map(b=>{const ts=boardTasks(b.id),n=ts.filter(isDone).length,p=ts.length?Math.round(n/ts.length*100):0;
+    const mine=me?ts.filter(t=>!isDone(t)&&whoList(t).includes(me)).length:0;
+    return `<a class="bcard" href="#${encodeURIComponent(b.id)}"><h3>${esc(b.title)}</h3>${b.subtitle?`<p>${esc(b.subtitle)}</p>`:""}<div class="bar"><i style="width:${p}%"></i></div><div class="bstats"><span><b>${p}%</b> done</span><span>${n} of ${ts.length} tasks</span></div>${me?`<div class="mine">${mine?`<b>${mine}</b> open for ${esc(me)}`:`Nothing open for ${esc(me)}`}</div>`:""}</a>`}).join("")||(loaded?`<p class="d">No boards yet. Start one below.</p>`:"");
+}
+function renderBoard(b){
+  document.title=b.title+" · Task Board";
+  $("#bTitle").textContent=b.title;$("#bSub").textContent=b.subtitle||"";$("#bSub").hidden=!b.subtitle;
+  const notes=String(b.notes||"").split("\n").filter(s=>s.trim());
+  $("#bNotes").hidden=!notes.length;
+  $("#bNotes").innerHTML=notes.map(l=>{const i=l.indexOf(":");return i>0&&i<40?`<p><b>${esc(l.slice(0,i+1))}</b>${esc(l.slice(i+1))}</p>`:`<p>${esc(l)}</p>`}).join("");
+  const lanes=lanesOf(b),bj=boardJobs(b.id);
+  $("#lanes").className="lanes"+(lanes.length===1?" one":lanes.length>2?" three":"");
+  $("#lanes").innerHTML=lanes.map(l=>{
+    const js=bj.filter(j=>(j.lane||lanes[0].id)===l.id||(!lanes.some(x=>x.id===j.lane)&&l===lanes[0])).sort((a,c)=>Number(a.order||0)-Number(c.order||0));
+    return `<section class="lane"><h2>${esc(l.title)}${l.tag?` <span class="pri">${esc(l.tag)}</span>`:""}</h2>${js.map(jobHtml).join("")}<button class="btn ghost" data-newjob="${esc(l.id)}">+ New job${lanes.length>1?" in "+esc(l.title):""}</button></section>`}).join("");
+  const cs=parse(b.contacts,[]);
+  $("#contactsWrap").hidden=!cs.length;
+  $("#contacts").innerHTML=cs.map(c=>`<div class="job"><h3>${esc(c.name)}</h3>${(c.lines||[]).map(x=>/^[^\s@]+@[^\s@]+\.[a-z]+$/i.test(x)?`<p><a href="mailto:${esc(x)}">${esc(x)}</a></p>`:`<p>${esc(x)}</p>`).join("")}</div>`).join("");
+  const ts=boardTasks(b.id),n=ts.filter(isDone).length,p=ts.length?Math.round(n/ts.length*100):0;
+  $("#pct").textContent=p+"%";$("#pbar").style.width=p+"%";$("#cnt").textContent=`${n} of ${ts.length} tasks`;
+}
+function jobHtml(j){
+  const ts=tasks.filter(t=>t.job===j.id).sort((a,b)=>Number(a.order||0)-Number(b.order||0));
+  const k=ts.filter(isDone).length;
+  return `<article class="job${ts.length&&k===ts.length?" done":""}"><div class="jh"><h3>${esc(j.title)}<span>${esc(j.meta)}</span></h3>${j.desc?`<p>${esc(j.desc)}</p>`:""}<div class="bar"><i style="width:${ts.length?k/ts.length*100:0}%"></i></div></div><ul>${
+    ts.map(t=>{const w=whoList(t),dn=isDone(t);
+      const hide=(filter==="open"&&dn)||(PEOPLE.includes(filter)&&!w.includes(filter));
+      return `<li class="${dn?"ck":""}${hide?" hide":""}"><label><input type="checkbox" data-id="${esc(t.id)}"${dn?" checked":""}><span><span class="t">${esc(t.title)}</span>${t.detail?`<span class="d">${esc(t.detail)}</span>`:""}<span class="tags">${w.map(p=>`<span class="tag ${p}">${p}</span>`).join("")}${t.when?`<span class="tag when">${esc(t.when)}</span>`:""}</span>${dn&&(t.doneBy||t.doneAt)?`<span class="by">Done${t.doneBy?" by "+esc(t.doneBy):""}${t.doneAt?" · "+esc(when(t.doneAt)):""}</span>`:""}</span></label><button class="edit" data-edit="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">Edit</button></li>`}).join("")
+  }</ul><div class="addrow"><button class="btn ghost" data-add="${esc(j.id)}">+ Add task</button></div></article>`;
+}
+
+document.addEventListener("change",async e=>{
+  const b=e.target.closest("input[type=checkbox][data-id]");if(!b)return;
+  const t=tasks.find(x=>x.id===b.dataset.id);if(!t)return;
+  const done=b.checked;t.done=done;t.doneBy=done?me:"";t.doneAt=done?new Date().toISOString():"";render();
+  try{apply(await call("setDone",t.id,done,me))}catch(err){t.done=!done;render();alertBar("Couldn't save that check — no signal? Try again.")}
+});
+function alertBar(t){const s=document.createElement("div");s.className="note";s.style.cssText="position:fixed;left:12px;right:12px;top:12px;z-index:30;color:var(--bad)";s.textContent=t;document.body.appendChild(s);setTimeout(()=>s.remove(),4000)}
+document.addEventListener("click",e=>{
+  const a=e.target.closest("[data-add]"),ed=e.target.closest("[data-edit]"),nj=e.target.closest("[data-newjob]");
+  if(a)taskSheet(null,a.dataset.add);else if(ed)taskSheet(tasks.find(x=>x.id===ed.dataset.edit));else if(nj)jobSheet(nj.dataset.newjob);
+});
+document.querySelectorAll(".filters button").forEach(btn=>btn.addEventListener("click",()=>{
+  filter=btn.dataset.f;document.querySelectorAll(".filters button").forEach(x=>x.setAttribute("aria-pressed",x===btn));render();
+}));
+window.addEventListener("hashchange",()=>{closeSheet();filter="all";document.querySelectorAll(".filters button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.f==="all"));render();scrollTo(0,0)});
+
+function openSheet(html,onReady){$("#layer").innerHTML=`<div class="scrim" id="scrim"></div><div class="sheet" role="dialog" aria-modal="true">${html}</div>`;$("#scrim").onclick=closeSheet;onReady&&onReady()}
+function closeSheet(){$("#layer").innerHTML=""}
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet()});
+
+function taskSheet(t,jobId){
+  const isNew=!t;t=t||{job:jobId,who:"",title:"",detail:"",when:""};
+  const bj=boardJobs(cur).sort((a,b)=>Number(a.order||0)-Number(b.order||0));
+  const opts=bj.map(j=>`<option value="${esc(j.id)}"${j.id===t.job?" selected":""}>${esc(j.title)}</option>`).join("");
+  const pick=new Set(whoList(t));
+  openSheet(`<h3>${isNew?"Add a task":"Edit task"}</h3>
+   <label class="f"><span>Task</span><input id="sTitle" value="${esc(t.title)}" placeholder="e.g. Sweep the back room"></label>
+   <label class="f"><span>Details (optional)</span><textarea id="sDetail" rows="2">${esc(t.detail)}</textarea></label>
+   <div class="f"><span>Who</span><div class="chips" id="sWho">${PEOPLE.map(p=>`<button type="button" class="chip" data-p="${p}" aria-pressed="${pick.has(p)}">${p}</button>`).join("")}</div></div>
+   <label class="f"><span>When (optional)</span><input id="sWhen" value="${esc(t.when)}" placeholder="e.g. Tue, or Dec 3"></label>
+   <label class="f"><span>Job</span><select id="sJob">${opts}</select></label>
+   <div class="msg" id="sMsg"></div>
+   <div class="row">${isNew?"":`<button class="btn danger" id="sDel">Delete</button>`}<button class="btn" id="sCancel">Cancel</button><button class="btn primary" id="sSave">Save</button></div>`,()=>{
+    $("#sWho").onclick=e=>{const c=e.target.closest("[data-p]");if(!c)return;pick.has(c.dataset.p)?pick.delete(c.dataset.p):pick.add(c.dataset.p);c.setAttribute("aria-pressed",pick.has(c.dataset.p))};
+    $("#sCancel").onclick=closeSheet;
+    let armed=false;
+    if(!isNew)$("#sDel").onclick=async()=>{if(!armed){armed=true;$("#sDel").textContent="Tap again to delete";return}
+      $("#sMsg").textContent="Deleting…";try{apply(await call("deleteTask",t.id));closeSheet()}catch(e){$("#sMsg").textContent="Couldn't delete — try again."}};
+    $("#sSave").onclick=async()=>{
+      const title=$("#sTitle").value.trim();if(!title){$("#sMsg").textContent="Type the task first.";return}
+      const job=$("#sJob").value,order=Math.max(0,...tasks.filter(x=>x.job===job).map(x=>Number(x.order)||0))+1;
+      $("#sMsg").textContent="Saving…";
+      try{apply(await call("saveTask",{id:isNew?"":t.id,isNew,order,addedBy:me,title,detail:$("#sDetail").value.trim(),when:$("#sWhen").value.trim(),who:PEOPLE.filter(p=>pick.has(p)),job}));closeSheet()}
+      catch(e){$("#sMsg").textContent="Couldn't save — try again."}
+    };
+  });
+}
+function jobSheet(lane){
+  openSheet(`<h3>New job</h3>
+   <label class="f"><span>Job name</span><input id="jTitle" placeholder="e.g. ABC Pools — #5610"></label>
+   <label class="f"><span>Short tag (optional)</span><input id="jMeta" placeholder="e.g. 12 sections · 2 ft"></label>
+   <label class="f"><span>Notes (optional)</span><textarea id="jDesc" rows="2"></textarea></label>
+   <div class="msg" id="jMsg"></div>
+   <div class="row"><button class="btn" id="jCancel">Cancel</button><button class="btn primary" id="jSave">Add job</button></div>`,()=>{
+    $("#jCancel").onclick=closeSheet;
+    $("#jSave").onclick=async()=>{
+      const title=$("#jTitle").value.trim();if(!title){$("#jMsg").textContent="Give the job a name.";return}
+      const order=Math.max(0,...boardJobs(cur).filter(j=>j.lane===lane).map(j=>Number(j.order)||0))+1;
+      $("#jMsg").textContent="Saving…";
+      try{apply(await call("saveJob",{lane,order,board:cur,title,meta:$("#jMeta").value.trim(),desc:$("#jDesc").value.trim()}));closeSheet()}
+      catch(e){$("#jMsg").textContent="Couldn't save — try again."}
+    };
+  });
+}
+function boardSheet(b){
+  const isNew=!b;b=b||{title:"",subtitle:"",notes:"",lanes:""};
+  const lanes=isNew?[{id:"main",title:"Tasks",tag:""}]:lanesOf(b);
+  openSheet(`<h3>${isNew?"New board":"Edit board"}</h3>
+   <label class="f"><span>Board name</span><input id="bT" value="${esc(b.title)}" placeholder="e.g. Firehouse Williston opening"></label>
+   <label class="f"><span>One-line description (optional)</span><input id="bS" value="${esc(b.subtitle)}"></label>
+   <label class="f"><span>Notes at the top (optional, one per line)</span><textarea id="bN" rows="3" placeholder="e.g. Budget: $2,000 for supplies">${esc(b.notes)}</textarea></label>
+   <div class="f"><span>Sections</span><div id="bL">${lanes.map((l,i)=>`<div class="lanerow"><input data-lid="${esc(l.id)}" value="${esc(l.title)}" placeholder="Section name"></div>`).join("")}</div><button type="button" class="btn" id="bAddL">+ Add section</button></div>
+   <div class="msg" id="bMsg"></div>
+   <div class="row">${isNew?"":`<button class="btn danger" id="bArch">Archive board</button>`}<button class="btn" id="bCancel">Cancel</button><button class="btn primary" id="bSave">${isNew?"Create board":"Save"}</button></div>`,()=>{
+    let n=lanes.length;
+    $("#bAddL").onclick=()=>{$("#bL").insertAdjacentHTML("beforeend",`<div class="lanerow"><input data-lid="s${Date.now().toString(36)}" placeholder="Section name"></div>`);n++};
+    $("#bCancel").onclick=closeSheet;
+    let armed=false;
+    if(!isNew)$("#bArch").onclick=async()=>{if(!armed){armed=true;$("#bArch").textContent="Tap again to archive";return}
+      try{apply(await call("archiveBoard",b.id));closeSheet();location.hash=""}catch(e){$("#bMsg").textContent="Couldn't archive — try again."}};
+    $("#bSave").onclick=async()=>{
+      const title=$("#bT").value.trim();if(!title){$("#bMsg").textContent="Give the board a name.";return}
+      const ls=[...document.querySelectorAll("#bL input")].map(i=>({id:i.dataset.lid,title:i.value.trim(),tag:(lanes.find(l=>l.id===i.dataset.lid)||{}).tag||""})).filter(l=>l.title);
+      const id=isNew?"b"+Date.now().toString(36):b.id,order=Math.max(0,...boards.map(x=>Number(x.order)||0))+1;
+      $("#bMsg").textContent="Saving…";
+      try{apply(await call("saveBoard",{id,isNew,order,title,subtitle:$("#bS").value.trim(),notes:$("#bN").value,lanes:ls}));closeSheet();if(isNew)location.hash=id}
+      catch(e){$("#bMsg").textContent="Couldn't save — try again."}
+    };
+  });
+}
+$("#newBoard").onclick=()=>boardSheet(null);
+$("#editBoard").onclick=()=>boardSheet(boards.find(x=>x.id===cur));
+
+let fbTopic="";
+function fbSheet(){
+  const mine=fb.filter(d=>me&&d.by===me).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  const st=s=>({approve:"Approved, change coming",done:"Done",skip:"Reviewed"}[String(s).toLowerCase()]||"Not looked at yet");
+  openSheet(`<h3>Feedback</h3>
+   <p class="d" style="margin:0 0 8px">Something wrong, missing or clunky? Say it in your own words. Ryan approves changes and Claude makes them.</p>
+   <div class="chips" id="fTopics">${FB_TOPICS.map(t=>`<button type="button" class="chip" data-t="${esc(t)}" aria-pressed="${t===fbTopic}">${esc(t)}</button>`).join("")}</div>
+   <label class="f"><span>What would you change?</span><textarea id="fText" rows="4" placeholder="e.g. Let me see only today's tasks"></textarea></label>
+   <div class="msg" id="fMsg">${me?"":"Pick your name on the home page first so Ryan knows who sent it."}</div>
+   <div class="row"><button class="btn" id="fClose">Close</button><button class="btn primary" id="fSend">Send feedback</button></div>
+   <h3 style="font-size:20px;margin-top:18px">What you've sent</h3>
+   ${mine.length?mine.map(d=>`<div class="fbitem"><div><b>${esc(d.topic||"Feedback")}</b> <span class="m">${esc(when(d.at))}</span></div><div>${esc(d.text)}</div>${d.reply?`<div class="reply"><b>Reply:</b> ${esc(d.reply)}</div>`:`<div class="m">${st(d.status)}</div>`}</div>`).join(""):`<p class="d">Nothing sent yet.</p>`}`,()=>{
+    $("#fTopics").onclick=e=>{const c=e.target.closest("[data-t]");if(!c)return;fbTopic=fbTopic===c.dataset.t?"":c.dataset.t;document.querySelectorAll("#fTopics .chip").forEach(x=>x.setAttribute("aria-pressed",x.dataset.t===fbTopic))};
+    $("#fClose").onclick=closeSheet;
+    $("#fSend").onclick=async()=>{
+      const text=$("#fText").value.trim();if(!text){$("#fMsg").textContent="Type what you'd change first.";return}
+      $("#fMsg").textContent="Sending…";
+      try{apply(await call("sendFeedback",{text,topic:fbTopic,by:me||"Someone",board:cur}));fbTopic="";closeSheet();alertBar("Feedback sent. Thanks.")}
+      catch(e){$("#fMsg").textContent="Couldn't send — try again."}
+    };
+  });
+}
+$("#fbOpen").onclick=fbSheet;
+
+renderWho();render();
+const load=async()=>{if(busy||$("#layer").innerHTML)return;try{apply(await call("getAll"))}catch(e){if(!loaded)setStatus("Couldn't load the boards — check your signal and refresh.",true)}};
+load();setInterval(load,20000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+}
+</script>
+</body>
+</html>
