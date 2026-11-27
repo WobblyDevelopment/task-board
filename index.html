@@ -356,7 +356,7 @@ function renderInbox(){
   $("#inboxCount").hidden=!fresh;$("#inboxCount").textContent=fresh+" new";
   const ready=all.filter(d=>String(d.status||"").toLowerCase()==="approve").length;
   $("#buildMsg").innerHTML=!ready?"Nothing approved is waiting. Approve something below, then tap here to have it built now instead of at 5 PM.":
-    buildReq?`<b>Build requested</b> ${esc(when(buildReq))}. Claude picks it up within 15 minutes; items switch to Done when they're live.`:
+    buildReq?`<b>Build requested</b> ${esc(when(buildReq))}. Claude picks it up within the hour; items switch to Done when they're live.`:
     `<b>${ready} approved</b> and waiting to be built. Claude builds them at 5 PM, or tap below to do it now.`;
   $("#buildNow").disabled=!ready||!!buildReq;
   const label={approve:"Approved — Claude will make the change",skip:"Skipped",done:"Done"};
@@ -371,7 +371,7 @@ function renderInbox(){
 let buildReq="";
 $("#buildNow").onclick=async()=>{
   const b=$("#buildNow");b.disabled=true;b.textContent="Sending…";
-  try{const st=await call("requestBuild",owner);buildReq=st.requested||"";renderInbox();alertBar("Sent to Claude. It starts within 15 minutes.")}
+  try{const st=await call("requestBuild",owner);buildReq=st.requested||"";renderInbox();alertBar("Sent to Claude. It starts within the hour.")}
   catch(e){alertBar("Couldn't send — try again.")}
   b.textContent="Build approved changes now";renderInbox();
 };
