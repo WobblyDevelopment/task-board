@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Task Board</title>
+<title>Wobbly Task Board</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#121417">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Task Board">
+<meta name="apple-mobile-web-app-title" content="Wobbly Task Board">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -68,7 +68,8 @@ li.ck .t{text-decoration:line-through;color:var(--mute)}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .tag{font-size:13px;font-weight:600;padding:1px 8px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
 .Ryan{color:var(--ryan)}.Kory{color:var(--kory)}.Chuck{color:var(--chuck)}.when{color:var(--acc2)}
-.by{font-size:13px;color:var(--ok)}
+.by{display:block;font-size:13px;color:var(--ok)}
+.added{display:block;font-size:13px;color:var(--mute);margin-top:3px}
 li.hide{display:none}
 .addrow{padding:6px 12px 12px}
 .contacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:8px}
@@ -117,9 +118,8 @@ h2.sec{font-size:30px;margin:26px 0 10px}
 <body>
 <div class="wrap">
   <div id="home">
-    <div class="home-h"><div><h1>Task Board</h1><p class="sub">Every list in one place. Tap a board to open it.</p></div></div>
+    <div class="home-h"><div><h1>Wobbly Task Board</h1><p class="sub">Every list in one place. Tap a board to open it.</p></div></div>
     <p class="status" id="status">Loading…</p>
-    <div class="note" id="whoBar"><p></p><div class="chips" id="whoChips" style="margin-top:8px"></div></div>
     <div class="boards" id="boards"></div>
     <button class="btn ghost" id="newBoard">+ New board</button>
   </div>
@@ -165,11 +165,13 @@ const setStatus=(t,err)=>{const s=$("#status");s.textContent=t;s.classList.toggl
 const call=async(fn,...args)=>{busy++;try{const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:fn,args})});const j=await r.json();if(!j.ok)throw new Error(j.error||"Server error");return j.data}finally{busy--}};
 const apply=d=>{if(!d)return;boards=d.boards||[];jobs=d.jobs||[];tasks=d.tasks||[];fb=d.feedback||[];loaded=true;setStatus("");try{localStorage.setItem("tb.cache",JSON.stringify(d))}catch(e){}render()};
 
-function renderWho(){
-  $("#whoChips").innerHTML=PEOPLE.map(p=>`<button type="button" class="chip" data-me="${p}" aria-pressed="${p===me}">${p}</button>`).join("");
-  $("#whoBar p").innerHTML=me?`Using this as <b>${esc(me)}</b>. Tap to switch.`:`<b>Who's using this phone?</b> Pick your name so check marks show who did them.`;
+const setMe=p=>{me=p;try{localStorage.setItem("tb.me",me)}catch(err){}};
+function askWho(title,cb){
+  openSheet(`<h3>${esc(title)}</h3><p class="d" style="margin:0 0 10px">This phone will remember your name.</p><div class="chips" id="askWho">${PEOPLE.map(p=>`<button type="button" class="chip" data-p="${p}">${p}</button>`).join("")}</div><div class="row"><button class="btn" id="askCancel">Cancel</button></div>`,()=>{
+    $("#askCancel").onclick=()=>{closeSheet();cb(null)};
+    $("#askWho").onclick=e=>{const c=e.target.closest("[data-p]");if(!c)return;setMe(c.dataset.p);closeSheet();cb(c.dataset.p)};
+  });
 }
-$("#whoChips").onclick=e=>{const c=e.target.closest("[data-me]");if(!c)return;me=c.dataset.me;try{localStorage.setItem("tb.me",me)}catch(err){}renderWho();render()};
 
 function render(){
   cur=decodeURIComponent(location.hash.slice(1));
@@ -178,14 +180,14 @@ function render(){
   if(b)renderBoard(b);else renderHome();
 }
 function renderHome(){
-  document.title="Task Board";
+  document.title="Wobbly Task Board";
   const bs=boards.slice().sort((a,b)=>Number(a.order||0)-Number(b.order||0));
   $("#boards").innerHTML=bs.map(b=>{const ts=boardTasks(b.id),n=ts.filter(isDone).length,p=ts.length?Math.round(n/ts.length*100):0;
     const mine=me?ts.filter(t=>!isDone(t)&&whoList(t).includes(me)).length:0;
     return `<a class="bcard" href="#${encodeURIComponent(b.id)}"><h3>${esc(b.title)}</h3>${b.subtitle?`<p>${esc(b.subtitle)}</p>`:""}<div class="bar"><i style="width:${p}%"></i></div><div class="bstats"><span><b>${p}%</b> done</span><span>${n} of ${ts.length} tasks</span></div>${me?`<div class="mine">${mine?`<b>${mine}</b> open for ${esc(me)}`:`Nothing open for ${esc(me)}`}</div>`:""}</a>`}).join("")||(loaded?`<p class="d">No boards yet. Start one below.</p>`:"");
 }
 function renderBoard(b){
-  document.title=b.title+" · Task Board";
+  document.title=b.title+" · Wobbly Task Board";
   $("#bTitle").textContent=b.title;$("#bSub").textContent=b.subtitle||"";$("#bSub").hidden=!b.subtitle;
   const notes=String(b.notes||"").split("\n").filter(s=>s.trim());
   $("#bNotes").hidden=!notes.length;
@@ -207,13 +209,14 @@ function jobHtml(j){
   return `<article class="job${ts.length&&k===ts.length?" done":""}"><div class="jh"><h3>${esc(j.title)}<span>${esc(j.meta)}</span></h3>${j.desc?`<p>${esc(j.desc)}</p>`:""}<div class="bar"><i style="width:${ts.length?k/ts.length*100:0}%"></i></div></div><ul>${
     ts.map(t=>{const w=whoList(t),dn=isDone(t);
       const hide=(filter==="open"&&dn)||(PEOPLE.includes(filter)&&!w.includes(filter));
-      return `<li class="${dn?"ck":""}${hide?" hide":""}"><label><input type="checkbox" data-id="${esc(t.id)}"${dn?" checked":""}><span><span class="t">${esc(t.title)}</span>${t.detail?`<span class="d">${esc(t.detail)}</span>`:""}<span class="tags">${w.map(p=>`<span class="tag ${p}">${p}</span>`).join("")}${t.when?`<span class="tag when">${esc(t.when)}</span>`:""}</span>${dn&&(t.doneBy||t.doneAt)?`<span class="by">Done${t.doneBy?" by "+esc(t.doneBy):""}${t.doneAt?" · "+esc(when(t.doneAt)):""}</span>`:""}</span></label><button class="edit" data-edit="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">Edit</button></li>`}).join("")
+      return `<li class="${dn?"ck":""}${hide?" hide":""}"><label><input type="checkbox" data-id="${esc(t.id)}"${dn?" checked":""}><span><span class="t">${esc(t.title)}</span>${t.detail?`<span class="d">${esc(t.detail)}</span>`:""}<span class="tags">${w.map(p=>`<span class="tag ${p}">${p}</span>`).join("")}${t.when?`<span class="tag when">${esc(t.when)}</span>`:""}</span>${t.addedBy?`<span class="added">Added by ${esc(t.addedBy)}</span>`:""}${dn&&(t.doneBy||t.doneAt)?`<span class="by">Done${t.doneBy?" by "+esc(t.doneBy):""}${t.doneAt?" · "+esc(when(t.doneAt)):""}</span>`:""}</span></label><button class="edit" data-edit="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">Edit</button></li>`}).join("")
   }</ul><div class="addrow"><button class="btn ghost" data-add="${esc(j.id)}">+ Add task</button></div></article>`;
 }
 
 document.addEventListener("change",async e=>{
   const b=e.target.closest("input[type=checkbox][data-id]");if(!b)return;
   const t=tasks.find(x=>x.id===b.dataset.id);if(!t)return;
+  if(b.checked&&!me){b.checked=false;askWho("Who's checking this off?",p=>{if(p){b.checked=true;b.dispatchEvent(new Event("change",{bubbles:true}))}});return}
   const done=b.checked;t.done=done;t.doneBy=done?me:"";t.doneAt=done?new Date().toISOString():"";render();
   try{apply(await call("setDone",t.id,done,me))}catch(err){t.done=!done;render();alertBar("Couldn't save that check — no signal? Try again.")}
 });
@@ -235,25 +238,29 @@ function taskSheet(t,jobId){
   const isNew=!t;t=t||{job:jobId,who:"",title:"",detail:"",when:""};
   const bj=boardJobs(cur).sort((a,b)=>Number(a.order||0)-Number(b.order||0));
   const opts=bj.map(j=>`<option value="${esc(j.id)}"${j.id===t.job?" selected":""}>${esc(j.title)}</option>`).join("");
-  const pick=new Set(whoList(t));
+  const pick=new Set(whoList(t));let by=isNew?me:(t.addedBy||"");
   openSheet(`<h3>${isNew?"Add a task":"Edit task"}</h3>
    <label class="f"><span>Task</span><input id="sTitle" value="${esc(t.title)}" placeholder="e.g. Sweep the back room"></label>
    <label class="f"><span>Details (optional)</span><textarea id="sDetail" rows="2">${esc(t.detail)}</textarea></label>
-   <div class="f"><span>Who</span><div class="chips" id="sWho">${PEOPLE.map(p=>`<button type="button" class="chip" data-p="${p}" aria-pressed="${pick.has(p)}">${p}</button>`).join("")}</div></div>
+   <div class="f"><span>Added by</span><div class="chips" id="sBy">${PEOPLE.map(p=>`<button type="button" class="chip" data-b="${p}" aria-pressed="${p===by}">${p}</button>`).join("")}</div></div>
+   <div class="f"><span>Who's on it</span><div class="chips" id="sWho">${PEOPLE.map(p=>`<button type="button" class="chip" data-p="${p}" aria-pressed="${pick.has(p)}">${p}</button>`).join("")}</div></div>
    <label class="f"><span>When (optional)</span><input id="sWhen" value="${esc(t.when)}" placeholder="e.g. Tue, or Dec 3"></label>
    <label class="f"><span>Job</span><select id="sJob">${opts}</select></label>
    <div class="msg" id="sMsg"></div>
    <div class="row">${isNew?"":`<button class="btn danger" id="sDel">Delete</button>`}<button class="btn" id="sCancel">Cancel</button><button class="btn primary" id="sSave">Save</button></div>`,()=>{
     $("#sWho").onclick=e=>{const c=e.target.closest("[data-p]");if(!c)return;pick.has(c.dataset.p)?pick.delete(c.dataset.p):pick.add(c.dataset.p);c.setAttribute("aria-pressed",pick.has(c.dataset.p))};
+    $("#sBy").onclick=e=>{const c=e.target.closest("[data-b]");if(!c)return;by=c.dataset.b;document.querySelectorAll("#sBy .chip").forEach(x=>x.setAttribute("aria-pressed",x.dataset.b===by))};
     $("#sCancel").onclick=closeSheet;
     let armed=false;
     if(!isNew)$("#sDel").onclick=async()=>{if(!armed){armed=true;$("#sDel").textContent="Tap again to delete";return}
       $("#sMsg").textContent="Deleting…";try{apply(await call("deleteTask",t.id));closeSheet()}catch(e){$("#sMsg").textContent="Couldn't delete — try again."}};
     $("#sSave").onclick=async()=>{
       const title=$("#sTitle").value.trim();if(!title){$("#sMsg").textContent="Type the task first.";return}
+      if(!by){$("#sMsg").textContent="Tap who's adding it.";return}
+      if(isNew)setMe(by);
       const job=$("#sJob").value,order=Math.max(0,...tasks.filter(x=>x.job===job).map(x=>Number(x.order)||0))+1;
       $("#sMsg").textContent="Saving…";
-      try{apply(await call("saveTask",{id:isNew?"":t.id,isNew,order,addedBy:me,title,detail:$("#sDetail").value.trim(),when:$("#sWhen").value.trim(),who:PEOPLE.filter(p=>pick.has(p)),job}));closeSheet()}
+      try{apply(await call("saveTask",{id:isNew?"":t.id,isNew,order,addedBy:by,title,detail:$("#sDetail").value.trim(),when:$("#sWhen").value.trim(),who:PEOPLE.filter(p=>pick.has(p)),job}));closeSheet()}
       catch(e){$("#sMsg").textContent="Couldn't save — try again."}
     };
   });
@@ -312,14 +319,17 @@ function fbSheet(){
    <p class="d" style="margin:0 0 8px">Something wrong, missing or clunky? Say it in your own words. Ryan approves changes and Claude makes them.</p>
    <div class="chips" id="fTopics">${FB_TOPICS.map(t=>`<button type="button" class="chip" data-t="${esc(t)}" aria-pressed="${t===fbTopic}">${esc(t)}</button>`).join("")}</div>
    <label class="f"><span>What would you change?</span><textarea id="fText" rows="4" placeholder="e.g. Let me see only today's tasks"></textarea></label>
-   <div class="msg" id="fMsg">${me?"":"Pick your name on the home page first so Ryan knows who sent it."}</div>
+   <div class="f"><span>From</span><div class="chips" id="fBy">${PEOPLE.map(p=>`<button type="button" class="chip" data-b="${p}" aria-pressed="${p===me}">${p}</button>`).join("")}</div></div>
+   <div class="msg" id="fMsg"></div>
    <div class="row"><button class="btn" id="fClose">Close</button><button class="btn primary" id="fSend">Send feedback</button></div>
    <h3 style="font-size:20px;margin-top:18px">What you've sent</h3>
    ${mine.length?mine.map(d=>`<div class="fbitem"><div><b>${esc(d.topic||"Feedback")}</b> <span class="m">${esc(when(d.at))}</span></div><div>${esc(d.text)}</div>${d.reply?`<div class="reply"><b>Reply:</b> ${esc(d.reply)}</div>`:`<div class="m">${st(d.status)}</div>`}</div>`).join(""):`<p class="d">Nothing sent yet.</p>`}`,()=>{
     $("#fTopics").onclick=e=>{const c=e.target.closest("[data-t]");if(!c)return;fbTopic=fbTopic===c.dataset.t?"":c.dataset.t;document.querySelectorAll("#fTopics .chip").forEach(x=>x.setAttribute("aria-pressed",x.dataset.t===fbTopic))};
+    $("#fBy").onclick=e=>{const c=e.target.closest("[data-b]");if(!c)return;setMe(c.dataset.b);document.querySelectorAll("#fBy .chip").forEach(x=>x.setAttribute("aria-pressed",x.dataset.b===me))};
     $("#fClose").onclick=closeSheet;
     $("#fSend").onclick=async()=>{
       const text=$("#fText").value.trim();if(!text){$("#fMsg").textContent="Type what you'd change first.";return}
+      if(!me){$("#fMsg").textContent="Tap your name above first.";return}
       $("#fMsg").textContent="Sending…";
       try{apply(await call("sendFeedback",{text,topic:fbTopic,by:me||"Someone",board:cur}));fbTopic="";closeSheet();alertBar("Feedback sent. Thanks.")}
       catch(e){$("#fMsg").textContent="Couldn't send — try again."}
@@ -328,7 +338,7 @@ function fbSheet(){
 }
 $("#fbOpen").onclick=fbSheet;
 
-renderWho();render();
+render();
 const load=async()=>{if(busy||$("#layer").innerHTML)return;try{apply(await call("getAll"))}catch(e){if(!loaded)setStatus("Couldn't load the boards — check your signal and refresh.",true)}};
 load();setInterval(load,20000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
