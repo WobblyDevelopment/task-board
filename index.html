@@ -22,7 +22,7 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#eef0f2,#121417);--card:light-dark(#ffffff,#1c2025);--ink:light-dark(#1b1f24,#e9ecef);
 --mute:light-dark(#5d6670,#9aa3ad);--line:light-dark(#dde1e5,#2c323a);--acc:#f26b1d;--acc2:light-dark(#c2410c,#ff8a47);
---ok:light-dark(#2f7d4f,#5cc58a);--bad:light-dark(#b42318,#ff7b6e);--ryan:light-dark(#1d5fd1,#7aa7ff);--kory:light-dark(#8a3fc7,#c79bff);--chuck:light-dark(#5b6472,#a3abb5)}
+--ok:light-dark(#2f7d4f,#5cc58a);--bad:light-dark(#b42318,#ff7b6e);--ryan:light-dark(#1d5fd1,#7aa7ff);--kory:light-dark(#8a3fc7,#c79bff);--chuck:light-dark(#5b6472,#a3abb5);--mem:light-dark(#0f766e,#4fd1c5)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
@@ -67,7 +67,9 @@ input[type=checkbox]:checked::after{content:"";width:6px;height:12px;border:soli
 li.ck .t{text-decoration:line-through;color:var(--mute)}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .tag{font-size:13px;font-weight:600;padding:1px 8px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
-.Ryan{color:var(--ryan)}.Kory{color:var(--kory)}.Chuck{color:var(--chuck)}.when{color:var(--acc2)}
+.Ryan{color:var(--ryan)}.Kory{color:var(--kory)}.Chuck{color:var(--chuck)}.mem{color:var(--mem)}
+.row a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.ilink{overflow-wrap:anywhere;margin:0 0 8px;font-size:14px;color:var(--mute)}.when{color:var(--acc2)}
 .by{display:block;font-size:13px;color:var(--ok)}
 .added{display:block;font-size:13px;color:var(--mute);margin-top:3px}
 li.hide{display:none}
@@ -136,15 +138,9 @@ button:disabled{opacity:.5;cursor:default}
       <div><h1 id="bTitle"></h1><p class="sub" id="bSub"></p></div>
       <div class="gauge" aria-live="polite"><b id="pct">0%</b> done<div class="bar"><i id="pbar"></i></div><div class="d" id="cnt"></div></div>
     </div>
-    <div class="boardtools"><button class="btn" id="editBoard">Edit board</button></div>
+    <div class="boardtools"><button class="btn" id="editBoard">Edit board</button><button class="btn" id="inviteBtn">+ Invite member</button></div>
     <div class="note" id="bNotes" hidden></div>
-    <div class="filters" role="group" aria-label="Show tasks for">
-      <button data-f="all" aria-pressed="true">Everyone</button>
-      <button data-f="Ryan" aria-pressed="false">Ryan</button>
-      <button data-f="Kory" aria-pressed="false">Kory</button>
-      <button data-f="Chuck" aria-pressed="false">Chuck</button>
-      <button data-f="open" aria-pressed="false">Not done yet</button>
-    </div>
+    <div class="filters" id="filters" role="group" aria-label="Show tasks for"></div>
     <div class="lanes" id="lanes"></div>
     <div id="contactsWrap" hidden><h2 class="sec">Contacts</h2><div class="contacts" id="contacts"></div></div>
   </div>
@@ -157,13 +153,20 @@ const API="https://script.google.com/macros/s/AKfycby3c6sSLBXGBSn6iQT8eGOhBqDzcU
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const PEOPLE=["Ryan","Kory","Chuck"];
+const SITE="https://wobblydevelopment.github.io/task-board/";
+const okName=s=>/^[\p{L}\p{N}][\p{L}\p{N} .'\-]{0,29}$/u.test(s);
+const membersOf=b=>parse(b&&b.members,[]).map(x=>String(x||"").trim()).filter(Boolean);
+const peopleFor=id=>{const b=boards.find(x=>x.id===id),out=PEOPLE.slice();(b?membersOf(b):boards.flatMap(membersOf)).forEach(n=>{if(!out.includes(n))out.push(n)});return out};
+const tagCls=p=>PEOPLE.includes(p)?p:"mem";
 const FB_TOPICS=["Something broke","Wording is wrong","Task missing","Too many taps","Idea"];
 let boards=[],jobs=[],tasks=[],fb=[],inbox=[],owner="",isOwner=false,filter="all",loaded=false,busy=0,me="",cur="";
 try{me=localStorage.getItem("tb.me")||"";owner=localStorage.getItem("tb.owner")||""}catch(e){}
 {const m=location.hash.match(/^#owner=([a-f0-9]{20,})$/i);if(m){owner=m[1];try{localStorage.setItem("tb.owner",owner)}catch(e){}history.replaceState(null,"",location.pathname+location.search)}}
+let joined="";
+{const q=new URLSearchParams(location.search),j=(q.get("join")||"").trim().replace(/\s+/g," ");if(q.has("join")){if(okName(j)){me=j;joined=j;try{localStorage.setItem("tb.me",me)}catch(e){}}q.delete("join");const r=q.toString();history.replaceState(null,"",location.pathname+(r?"?"+r:"")+location.hash)}}
 try{const c=JSON.parse(localStorage.getItem("tb.cache")||"null");if(c){boards=c.boards||[];jobs=c.jobs||[];tasks=c.tasks||[]}}catch(e){}
 const when=t=>{if(!t)return"";const d=new Date(t);return isNaN(d)?"":d.toLocaleString([], {weekday:"short",month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})};
-const whoList=t=>String(t.who||"").split(",").map(s=>s.trim()).filter(p=>PEOPLE.includes(p));
+const whoList=t=>String(t.who||"").split(",").map(s=>s.trim()).filter(p=>peopleFor("").includes(p));
 const isDone=t=>t.done===true||String(t.done).toUpperCase()==="TRUE";
 const parse=(s,d)=>{try{const v=JSON.parse(s);return Array.isArray(v)?v:d}catch(e){return d}};
 const lanesOf=b=>{const l=parse(b&&b.lanes,[]);return l.length?l:[{id:"main",title:"Tasks",tag:""}]};
@@ -175,7 +178,7 @@ const apply=d=>{if(!d)return;boards=d.boards||[];jobs=d.jobs||[];tasks=d.tasks||
 
 const setMe=p=>{me=p;try{localStorage.setItem("tb.me",me)}catch(err){}};
 function askWho(title,cb){
-  openSheet(`<h3>${esc(title)}</h3><p class="d" style="margin:0 0 10px">This phone will remember your name.</p><div class="chips" id="askWho">${PEOPLE.map(p=>`<button type="button" class="chip" data-p="${p}">${p}</button>`).join("")}</div><div class="row"><button class="btn" id="askCancel">Cancel</button></div>`,()=>{
+  openSheet(`<h3>${esc(title)}</h3><p class="d" style="margin:0 0 10px">This phone will remember your name.</p><div class="chips" id="askWho">${peopleFor(cur).map(p=>`<button type="button" class="chip" data-p="${esc(p)}">${esc(p)}</button>`).join("")}</div><div class="row"><button class="btn" id="askCancel">Cancel</button></div>`,()=>{
     $("#askCancel").onclick=()=>{closeSheet();cb(null)};
     $("#askWho").onclick=e=>{const c=e.target.closest("[data-p]");if(!c)return;setMe(c.dataset.p);closeSheet();cb(c.dataset.p)};
   });
@@ -200,6 +203,7 @@ function renderBoard(b){
   const notes=String(b.notes||"").split("\n").filter(s=>s.trim());
   $("#bNotes").hidden=!notes.length;
   $("#bNotes").innerHTML=notes.map(l=>{const i=l.indexOf(":");return i>0&&i<40?`<p><b>${esc(l.slice(0,i+1))}</b>${esc(l.slice(i+1))}</p>`:`<p>${esc(l)}</p>`}).join("");
+  $("#filters").innerHTML=[["all","Everyone"],...peopleFor(b.id).map(p=>["p:"+p,p]),["open","Not done yet"]].map(([f,l])=>`<button data-f="${esc(f)}" aria-pressed="${filter===f}">${esc(l)}</button>`).join("");
   const lanes=lanesOf(b),bj=boardJobs(b.id);
   $("#lanes").className="lanes"+(lanes.length===1?" one":lanes.length>2?" three":"");
   $("#lanes").innerHTML=lanes.map(l=>{
@@ -216,8 +220,8 @@ function jobHtml(j){
   const k=ts.filter(isDone).length;
   return `<article class="job${ts.length&&k===ts.length?" done":""}"><div class="jh"><h3>${esc(j.title)}<span>${esc(j.meta)}</span></h3>${j.desc?`<p>${esc(j.desc)}</p>`:""}<div class="bar"><i style="width:${ts.length?k/ts.length*100:0}%"></i></div></div><ul>${
     ts.map(t=>{const w=whoList(t),dn=isDone(t);
-      const hide=(filter==="open"&&dn)||(PEOPLE.includes(filter)&&!w.includes(filter));
-      return `<li class="${dn?"ck":""}${hide?" hide":""}"><label><input type="checkbox" data-id="${esc(t.id)}"${dn?" checked":""}><span><span class="t">${esc(t.title)}</span>${t.detail?`<span class="d">${esc(t.detail)}</span>`:""}<span class="tags">${w.map(p=>`<span class="tag ${p}">${p}</span>`).join("")}${t.when?`<span class="tag when">${esc(t.when)}</span>`:""}</span>${t.addedBy?`<span class="added">Added by ${esc(t.addedBy)}</span>`:""}${dn&&(t.doneBy||t.doneAt)?`<span class="by">Done${t.doneBy?" by "+esc(t.doneBy):""}${t.doneAt?" · "+esc(when(t.doneAt)):""}</span>`:""}</span></label><button class="edit" data-edit="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">Edit</button></li>`}).join("")
+      const hide=(filter==="open"&&dn)||(filter.startsWith("p:")&&!w.includes(filter.slice(2)));
+      return `<li class="${dn?"ck":""}${hide?" hide":""}"><label><input type="checkbox" data-id="${esc(t.id)}"${dn?" checked":""}><span><span class="t">${esc(t.title)}</span>${t.detail?`<span class="d">${esc(t.detail)}</span>`:""}<span class="tags">${w.map(p=>`<span class="tag ${tagCls(p)}">${esc(p)}</span>`).join("")}${t.when?`<span class="tag when">${esc(t.when)}</span>`:""}</span>${t.addedBy?`<span class="added">Added by ${esc(t.addedBy)}</span>`:""}${dn&&(t.doneBy||t.doneAt)?`<span class="by">Done${t.doneBy?" by "+esc(t.doneBy):""}${t.doneAt?" · "+esc(when(t.doneAt)):""}</span>`:""}</span></label><button class="edit" data-edit="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">Edit</button></li>`}).join("")
   }</ul><div class="addrow"><button class="btn ghost" data-add="${esc(j.id)}">+ Add task</button></div></article>`;
 }
 
@@ -233,9 +237,7 @@ document.addEventListener("click",e=>{
   const a=e.target.closest("[data-add]"),ed=e.target.closest("[data-edit]"),nj=e.target.closest("[data-newjob]");
   if(a)taskSheet(null,a.dataset.add);else if(ed)taskSheet(tasks.find(x=>x.id===ed.dataset.edit));else if(nj)jobSheet(nj.dataset.newjob);
 });
-document.querySelectorAll(".filters button").forEach(btn=>btn.addEventListener("click",()=>{
-  filter=btn.dataset.f;document.querySelectorAll(".filters button").forEach(x=>x.setAttribute("aria-pressed",x===btn));render();
-}));
+$("#filters").addEventListener("click",e=>{const btn=e.target.closest("[data-f]");if(!btn)return;filter=btn.dataset.f;render()});
 window.addEventListener("hashchange",()=>{closeSheet();filter="all";document.querySelectorAll(".filters button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.f==="all"));render();scrollTo(0,0)});
 
 function openSheet(html,onReady){$("#layer").innerHTML=`<div class="scrim" id="scrim"></div><div class="sheet" role="dialog" aria-modal="true">${html}</div>`;$("#scrim").onclick=closeSheet;onReady&&onReady()}
@@ -250,8 +252,8 @@ function taskSheet(t,jobId){
   openSheet(`<h3>${isNew?"Add a task":"Edit task"}</h3>
    <label class="f"><span>Task</span><input id="sTitle" value="${esc(t.title)}" placeholder="e.g. Sweep the back room"></label>
    <label class="f"><span>Details (optional)</span><textarea id="sDetail" rows="2">${esc(t.detail)}</textarea></label>
-   <div class="f"><span>Added by</span><div class="chips" id="sBy">${PEOPLE.map(p=>`<button type="button" class="chip" data-b="${p}" aria-pressed="${p===by}">${p}</button>`).join("")}</div></div>
-   <div class="f"><span>Who's on it</span><div class="chips" id="sWho">${PEOPLE.map(p=>`<button type="button" class="chip" data-p="${p}" aria-pressed="${pick.has(p)}">${p}</button>`).join("")}</div></div>
+   <div class="f"><span>Added by</span><div class="chips" id="sBy">${peopleFor(cur).map(p=>`<button type="button" class="chip" data-b="${esc(p)}" aria-pressed="${p===by}">${esc(p)}</button>`).join("")}</div></div>
+   <div class="f"><span>Who's on it</span><div class="chips" id="sWho">${peopleFor(cur).map(p=>`<button type="button" class="chip" data-p="${esc(p)}" aria-pressed="${pick.has(p)}">${esc(p)}</button>`).join("")}</div></div>
    <label class="f"><span>When (optional)</span><input id="sWhen" value="${esc(t.when)}" placeholder="e.g. Tue, or Dec 3"></label>
    <label class="f"><span>Job</span><select id="sJob">${opts}</select></label>
    <div class="msg" id="sMsg"></div>
@@ -268,7 +270,7 @@ function taskSheet(t,jobId){
       if(isNew)setMe(by);
       const job=$("#sJob").value,order=Math.max(0,...tasks.filter(x=>x.job===job).map(x=>Number(x.order)||0))+1;
       $("#sMsg").textContent="Saving…";
-      try{apply(await call("saveTask",{id:isNew?"":t.id,isNew,order,addedBy:by,title,detail:$("#sDetail").value.trim(),when:$("#sWhen").value.trim(),who:PEOPLE.filter(p=>pick.has(p)),job}));closeSheet()}
+      try{apply(await call("saveTask",{id:isNew?"":t.id,isNew,order,addedBy:by,title,detail:$("#sDetail").value.trim(),when:$("#sWhen").value.trim(),who:peopleFor(cur).filter(p=>pick.has(p)),job}));closeSheet()}
       catch(e){$("#sMsg").textContent="Couldn't save — try again."}
     };
   });
@@ -311,13 +313,42 @@ function boardSheet(b){
       const ls=[...document.querySelectorAll("#bL input")].map(i=>({id:i.dataset.lid,title:i.value.trim(),tag:(lanes.find(l=>l.id===i.dataset.lid)||{}).tag||""})).filter(l=>l.title);
       const id=isNew?"b"+Date.now().toString(36):b.id,order=Math.max(0,...boards.map(x=>Number(x.order)||0))+1;
       $("#bMsg").textContent="Saving…";
-      try{apply(await call("saveBoard",{id,isNew,order,title,subtitle:$("#bS").value.trim(),notes:$("#bN").value,lanes:ls}));closeSheet();if(isNew)location.hash=id}
+      try{apply(await call("saveBoard",{id,isNew,order,title,subtitle:$("#bS").value.trim(),notes:$("#bN").value,lanes:ls}));closeSheet();if(isNew){location.hash=id;setTimeout(()=>{const nb=boards.find(x=>x.id===id);if(nb&&cur===id)inviteSheet(nb)},400)}}
       catch(e){$("#bMsg").textContent="Couldn't save — try again."}
     };
   });
 }
 $("#newBoard").onclick=()=>boardSheet(null);
 $("#editBoard").onclick=()=>boardSheet(boards.find(x=>x.id===cur));
+$("#inviteBtn").onclick=()=>inviteSheet(boards.find(x=>x.id===cur));
+function inviteSheet(b){
+  if(!b)return;
+  const list=()=>{const ms=membersOf(b);return ms.length?`<p class="d" style="margin:0 0 6px">On this board: ${ms.map(esc).join(", ")}</p>`:""};
+  openSheet(`<h3>Invite a member</h3>
+   <p class="d" style="margin:0 0 8px">Type the name they'll show up as on ${esc(b.title)}. You'll get a link to text or email them. No account needed.</p>
+   <div id="iList">${list()}</div>
+   <label class="f"><span>Display name</span><input id="iName" maxlength="30" autocomplete="off" placeholder="e.g. Sam"></label>
+   <div class="msg" id="iMsg"></div>
+   <div id="iSend" hidden></div>
+   <div class="row"><button class="btn" id="iClose">Not now</button><button class="btn primary" id="iMake">Create invite</button></div>`,()=>{
+    $("#iClose").onclick=closeSheet;
+    $("#iMake").onclick=async()=>{
+      const n=$("#iName").value.trim().replace(/\s+/g," ");
+      if(!okName(n)){$("#iMsg").textContent="Type a name: letters and numbers, up to 30.";return}
+      if($("#iMake").disabled)return;$("#iMake").disabled=true;$("#iMsg").textContent="Saving…";
+      try{
+        apply(await call("addMember",b.id,n));b=boards.find(x=>x.id===b.id)||b;
+        const url=SITE+"?join="+encodeURIComponent(n)+"#"+encodeURIComponent(b.id),txt=`${n}, you're invited to the "${b.title}" task board:`;
+        $("#iList").innerHTML=list();$("#iMsg").textContent="";$("#iSend").hidden=false;
+        $("#iSend").innerHTML=`<p style="margin:6px 0 2px"><b>Invite ready for ${esc(n)}.</b> Send them this link:</p><p class="ilink">${esc(url)}</p><div class="row" style="justify-content:flex-start;margin:0 0 10px">${navigator.share?'<button class="btn primary" id="iShare">Share…</button>':""}<a class="btn" href="${esc("sms:?&body="+encodeURIComponent(txt+" "+url))}">Text</a><a class="btn" href="${esc("mailto:?subject="+encodeURIComponent("Join "+b.title)+"&body="+encodeURIComponent(txt+"\n\n"+url))}">Email</a><button class="btn" id="iCopy">Copy link</button></div>`;
+        if(navigator.share)$("#iShare").onclick=()=>navigator.share({title:"Wobbly Task Board",text:txt,url}).catch(()=>{});
+        $("#iCopy").onclick=async()=>{try{await navigator.clipboard.writeText(url);$("#iCopy").textContent="Copied"}catch(e){$("#iMsg").textContent="Press and hold the link above to copy it."}};
+        $("#iName").value="";$("#iMake").textContent="Invite another";$("#iClose").textContent="Done";
+      }catch(e){$("#iMsg").textContent=e&&e.constructor===Error&&e.message?e.message:"Couldn't save — try again."}
+      $("#iMake").disabled=false;
+    };
+  });
+}
 
 let fbTopic="";
 async function fbSheet(){
@@ -328,7 +359,7 @@ async function fbSheet(){
    <p class="d" style="margin:0 0 8px">Something wrong, missing or clunky? Say it in your own words. Ryan approves changes and Claude makes them.</p>
    <div class="chips" id="fTopics">${FB_TOPICS.map(t=>`<button type="button" class="chip" data-t="${esc(t)}" aria-pressed="${t===fbTopic}">${esc(t)}</button>`).join("")}</div>
    <label class="f"><span>What would you change?</span><textarea id="fText" rows="4" placeholder="e.g. Let me see only today's tasks"></textarea></label>
-   <div class="f"><span>From</span><div class="chips" id="fBy">${PEOPLE.map(p=>`<button type="button" class="chip" data-b="${p}" aria-pressed="${p===me}">${p}</button>`).join("")}</div></div>
+   <div class="f"><span>From</span><div class="chips" id="fBy">${peopleFor(cur).map(p=>`<button type="button" class="chip" data-b="${esc(p)}" aria-pressed="${p===me}">${esc(p)}</button>`).join("")}</div></div>
    <div class="msg" id="fMsg"></div>
    <div class="row"><button class="btn" id="fClose">Close</button><button class="btn primary" id="fSend">Send feedback</button></div>
    <h3 style="font-size:20px;margin-top:18px">What you've sent</h3>
@@ -385,6 +416,7 @@ $("#inbox").addEventListener("click",async e=>{
 (async()=>{if(!owner)return;try{isOwner=await call("checkOwner",owner)}catch(e){}if(isOwner)loadInbox();else{try{localStorage.removeItem("tb.owner")}catch(e){}}})();
 
 render();
+if(joined)setTimeout(()=>{const s=document.createElement("div");s.className="note";s.style.cssText="position:fixed;left:12px;right:12px;top:12px;z-index:30";s.textContent="Welcome, "+joined+"! This phone will remember your name.";document.body.appendChild(s);setTimeout(()=>s.remove(),5000)},300);
 const load=async()=>{if(busy||$("#layer").innerHTML)return;if(isOwner&&!cur)loadInbox();try{apply(await call("getAll"))}catch(e){if(!loaded)setStatus("Couldn't load the boards — check your signal and refresh.",true)}};
 load();setInterval(load,20000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
