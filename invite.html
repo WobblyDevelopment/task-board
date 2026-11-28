@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>You're invited · Wobbly Task Board</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#121417">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0f2,#121417);--card:light-dark(#ffffff,#1c2025);--ink:light-dark(#1b1f24,#e9ecef);
+--mute:light-dark(#5d6670,#9aa3ad);--line:light-dark(#dde1e5,#2c323a);--acc:#f26b1d;--acc2:light-dark(#c2410c,#ff8a47)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:560px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top)) 18px 60px}
+.logo{width:64px;height:64px;border-radius:16px;display:block;margin-bottom:14px}
+h1{font:700 clamp(32px,8vw,42px)/1.05 "Barlow Condensed",Barlow,sans-serif;margin:0;text-wrap:balance}
+.sub{color:var(--mute);margin:8px 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.card h2{font:700 24px/1.1 "Barlow Condensed",sans-serif;margin:0 0 6px;display:flex;gap:10px;align-items:center}
+.n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;font:700 16px Barlow,sans-serif;flex:none}
+.card p,.card li{color:var(--mute);margin:6px 0}
+ol{margin:6px 0 0;padding-left:22px}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin-top:12px;border-radius:26px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 18px Barlow,sans-serif;text-decoration:none;cursor:pointer}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.small{display:block;text-align:center;margin-top:16px;color:var(--acc2);font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <img class="logo" src="icon-192.png" alt="">
+  <h1 id="h">You're invited</h1>
+  <p class="sub" id="s">Wobbly Task Board is where we keep the to-do lists. Check things off and everyone sees it.</p>
+
+  <section id="android" hidden>
+    <div class="card" id="aInstall">
+      <h2><span class="n">1</span>Install the app</h2>
+      <p>Only needed the first time.</p>
+      <a class="btn primary" id="apk" href="https://github.com/WobblyDevelopment/task-board/releases/download/app/WobblyTaskBoard.apk">Download the app</a>
+      <ol>
+        <li>Open the download when it finishes.</li>
+        <li>If your phone asks, turn on <b>Allow from this source</b>, then go back.</li>
+        <li>Tap <b>Install</b>. If Play Protect warns you, tap <b>More details → Install anyway</b>. It's our own app, so it isn't in the Play Store.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2><span class="n" id="openN">2</span>Open the board</h2>
+      <p id="openP">Already have the app? This opens it right away.</p>
+      <a class="btn" id="openApp" href="#">Open in the app</a>
+    </div>
+  </section>
+
+  <section id="desktop" hidden>
+    <div class="card">
+      <h2><span class="n">1</span>Install it on this computer</h2>
+      <p id="dP">Gives you a Wobbly Task Board app with its own window and taskbar icon.</p>
+      <button class="btn primary" id="pwa" hidden>Install the app</button>
+      <ol id="dHow"><li>In Chrome, click the install icon at the right end of the address bar (a screen with a down arrow).</li><li>Or open the ⋮ menu → <b>Cast, save, and share → Install page as app</b>. In Edge: <b>⋯ → Apps → Install this site as an app</b>.</li></ol>
+    </div>
+    <div class="card">
+      <h2><span class="n">2</span>Open the board</h2>
+      <a class="btn" id="openWeb" href="./">Open the board</a>
+    </div>
+  </section>
+
+  <section id="ios" hidden>
+    <div class="card">
+      <h2><span class="n">1</span>Add it to your home screen</h2>
+      <ol><li>In Safari, tap the <b>Share</b> button.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open <b>Wobbly Task Board</b> from your home screen.</li></ol>
+    </div>
+    <a class="btn primary" id="openIos" href="./">Open the board</a>
+  </section>
+
+  <a class="small" id="web" href="./">Just use it in the browser</a>
+</main>
+<script>
+{
+const SITE="https://wobblydevelopment.github.io/task-board/";
+const API="https://script.google.com/macros/s/AKfycby3c6sSLBXGBSn6iQT8eGOhBqDzcU3yYOHLuBtvNzelsI6XnaqoOy1Z4OH8WuKMo0A/exec";
+const PKG="com.wobblydevelopment.taskboard";
+const q=new URLSearchParams(location.search);
+const n=(q.get("n")||"").slice(0,24),b=(q.get("b")||"").slice(0,40),fell=q.get("i")==="1";
+const qs="?"+[n&&"join="+encodeURIComponent(n),b&&"b="+encodeURIComponent(b)].filter(Boolean).join("&");
+const self="?"+[n&&"n="+encodeURIComponent(n),b&&"b="+encodeURIComponent(b)].filter(Boolean).join("&");
+const target=SITE+(qs.length>1?qs:"");
+const ua=navigator.userAgent,inApp=/WobblyTaskBoardApp/.test(ua),android=/Android/i.test(ua),ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+const standalone=matchMedia("(display-mode: standalone)").matches;
+if(n){try{localStorage.setItem("tb.me",n)}catch(e){}}
+if(inApp||standalone){location.replace(target)}
+else{
+  const $=s=>document.getElementById(s);
+  if(n)$("h").textContent="You're invited, "+n;
+  ["web","openWeb","openIos"].forEach(id=>$(id).href=target);
+  if(b)fetch(API+"?action=getAll").then(r=>r.json()).then(j=>{const bd=((j.data||{}).boards||[]).find(x=>x.id===b);if(bd)$("s").textContent="You've been added to “"+bd.title+"” on the Wobbly Task Board. Check things off and everyone sees it."}).catch(()=>{});
+  if(android){
+    $("android").hidden=false;
+    const back=location.origin+location.pathname+self+(self.length>1?"&":"?")+"i=1";
+    const intent="intent://wobblydevelopment.github.io/task-board/"+(qs.length>1?qs:"")+"#Intent;scheme=https;package="+PKG+";S.browser_fallback_url="+encodeURIComponent(back)+";end";
+    $("openApp").href=intent;
+    if(fell){$("openP").textContent="Once it's installed, tap here and the board opens in the app with your name already set.";$("openApp").classList.add("primary");$("apk").classList.add("primary")}
+    else{$("aInstall").hidden=true;$("openN").textContent="";$("openN").hidden=true;$("openP").textContent="Opening the app…";
+      $("openApp").classList.add("primary");
+      setTimeout(()=>{location.href=intent},150);
+      setTimeout(()=>{if(!document.hidden){$("aInstall").hidden=false;$("openN").hidden=false;$("openN").textContent="2";$("openP").textContent="Already have the app? This opens it right away."}},2500);
+    }
+  }else if(ios){$("ios").hidden=false}
+  else{
+    $("desktop").hidden=false;
+    let ev=null;
+    addEventListener("beforeinstallprompt",e=>{e.preventDefault();ev=e;$("pwa").hidden=false;$("dHow").hidden=true});
+    $("pwa").onclick=async()=>{if(!ev)return;ev.prompt();const r=await ev.userChoice;if(r.outcome==="accepted"){$("dP").textContent="Installed. It opens from your Start menu or taskbar.";$("pwa").hidden=true}};
+    addEventListener("appinstalled",()=>{$("dP").textContent="Installed. It opens from your Start menu or taskbar.";$("pwa").hidden=true});
+  }
+}
+}
+</script>
+</body>
+</html>

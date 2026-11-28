@@ -117,6 +117,20 @@ h2.sec{font-size:30px;margin:26px 0 10px}
 .lanerow{display:flex;gap:8px;margin-bottom:8px}
 .lanerow input{flex:1}
 button:disabled{opacity:.5;cursor:default}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--mute);cursor:pointer;background:var(--bg)}
+.drop.over{border-color:var(--acc);color:var(--acc2)}
+.drop b{display:block;color:var(--ink);font-size:17px}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.thumb{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:13px;padding:6px 30px 6px 8px;max-width:100%;display:flex;align-items:center;gap:8px}
+.thumb img{width:44px;height:44px;object-fit:cover;border-radius:6px}
+.thumb button{position:absolute;right:2px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mute);font-size:20px;min-width:28px;min-height:36px;cursor:pointer}
+.sug .f{margin:4px 0}
+.sug input,.sug select{width:100%;font:16px Barlow,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+.sug .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+@media(max-width:520px){.sug .two{grid-template-columns:minmax(0,1fr)}}
+.found{margin:8px 0 0;padding-left:18px;list-style:disc}
+.found li{display:list-item}
+.linkbox{font:14px/1.4 ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;overflow-wrap:anywhere;margin:8px 0}
 </style></head>
 <body>
 <div class="wrap">
@@ -124,7 +138,13 @@ button:disabled{opacity:.5;cursor:default}
     <div class="home-h"><div><h1>Wobbly Task Board</h1><p class="sub">Every list in one place. Tap a board to open it.</p></div></div>
     <p class="status" id="status">Loading…</p>
     <div class="boards" id="boards"></div>
-    <button class="btn ghost" id="newBoard">+ New board</button>
+    <div class="row" style="justify-content:flex-start"><button class="btn" id="dropHome">📥 Make tasks from an email or screenshot</button><button class="btn" id="newBoard">+ New board</button></div>
+    <section id="sugSec" hidden>
+      <h2 class="sec">Suggested tasks <span class="pri" id="sugCount" hidden></span></h2>
+      <p class="d" style="margin:-4px 0 12px">Made from screenshots and emails people dropped in or forwarded. Fix anything that's off, pick the job, then Add. Only you see this.</p>
+      <div class="note" id="aiBox" hidden></div>
+      <div id="sugs"></div>
+    </section>
     <section id="inboxSec" hidden>
       <h2 class="sec">Feedback inbox <span class="pri" id="inboxCount" hidden></span></h2>
       <p class="d" style="margin:-4px 0 12px">Only you see this. Approve what you want changed and add a note if you want it done a certain way. Claude checks approved items every day at 5 PM.</p>
@@ -138,7 +158,7 @@ button:disabled{opacity:.5;cursor:default}
       <div><h1 id="bTitle"></h1><p class="sub" id="bSub"></p></div>
       <div class="gauge" aria-live="polite"><b id="pct">0%</b> done<div class="bar"><i id="pbar"></i></div><div class="d" id="cnt"></div></div>
     </div>
-    <div class="boardtools"><button class="btn" id="editBoard">Edit board</button><button class="btn" id="inviteBtn">+ Invite member</button></div>
+    <div class="boardtools"><button class="btn" id="editBoard">Edit board</button><button class="btn" id="inviteBtn">+ Invite member</button><button class="btn" id="dropBoard">📥 From email or screenshot</button></div>
     <div class="note" id="bNotes" hidden></div>
     <div class="filters" id="filters" role="group" aria-label="Show tasks for"></div>
     <div class="lanes" id="lanes"></div>
@@ -158,13 +178,16 @@ const okName=s=>/^[\p{L}\p{N}][\p{L}\p{N} .'\-]{0,29}$/u.test(s);
 const membersOf=b=>parse(b&&b.members,[]).map(x=>String(x||"").trim()).filter(Boolean);
 const peopleFor=id=>{const b=boards.find(x=>x.id===id),out=PEOPLE.slice();(b?membersOf(b):boards.flatMap(membersOf)).forEach(n=>{if(!out.includes(n))out.push(n)});return out};
 const tagCls=p=>PEOPLE.includes(p)?p:"mem";
+const chip=(p,attr,on)=>`<button type="button" class="chip" ${attr}="${esc(p)}" aria-pressed="${!!on}">${esc(p)}</button>`;
+const inApp=/WobblyTaskBoardApp/.test(navigator.userAgent);
+let CONFIG={};
 const FB_TOPICS=["Something broke","Wording is wrong","Task missing","Too many taps","Idea"];
 let boards=[],jobs=[],tasks=[],fb=[],inbox=[],owner="",isOwner=false,filter="all",loaded=false,busy=0,me="",cur="";
 try{me=localStorage.getItem("tb.me")||"";owner=localStorage.getItem("tb.owner")||""}catch(e){}
 {const m=location.hash.match(/^#owner=([a-f0-9]{20,})$/i);if(m){owner=m[1];try{localStorage.setItem("tb.owner",owner)}catch(e){}history.replaceState(null,"",location.pathname+location.search)}}
 let joined="";
-{const q=new URLSearchParams(location.search),j=(q.get("join")||"").trim().replace(/\s+/g," ");if(q.has("join")){if(okName(j)){me=j;joined=j;try{localStorage.setItem("tb.me",me)}catch(e){}}q.delete("join");const r=q.toString();history.replaceState(null,"",location.pathname+(r?"?"+r:"")+location.hash)}}
-try{const c=JSON.parse(localStorage.getItem("tb.cache")||"null");if(c){boards=c.boards||[];jobs=c.jobs||[];tasks=c.tasks||[]}}catch(e){}
+{const q=new URLSearchParams(location.search),j=(q.get("join")||"").trim().replace(/\s+/g," ");if(q.has("join")){if(okName(j)){me=j;joined=j;try{localStorage.setItem("tb.me",me)}catch(e){}}q.delete("join");const bq=q.get("b");q.delete("b");const r=q.toString();history.replaceState(null,"",location.pathname+(r?"?"+r:"")+(bq?"#"+encodeURIComponent(bq):location.hash))}}
+try{const c=JSON.parse(localStorage.getItem("tb.cache")||"null");if(c){boards=c.boards||[];jobs=c.jobs||[];tasks=c.tasks||[];CONFIG=c.config||{}}}catch(e){}
 const when=t=>{if(!t)return"";const d=new Date(t);return isNaN(d)?"":d.toLocaleString([], {weekday:"short",month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})};
 const whoList=t=>String(t.who||"").split(",").map(s=>s.trim()).filter(p=>peopleFor("").includes(p));
 const isDone=t=>t.done===true||String(t.done).toUpperCase()==="TRUE";
@@ -174,7 +197,7 @@ const boardJobs=id=>jobs.filter(j=>(j.board||"two-weeks")===id);
 const boardTasks=id=>{const ids=new Set(boardJobs(id).map(j=>j.id));return tasks.filter(t=>ids.has(t.job))};
 const setStatus=(t,err)=>{const s=$("#status");s.textContent=t;s.classList.toggle("err",!!err);s.hidden=!t};
 const call=async(fn,...args)=>{busy++;try{const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:fn,args})});const j=await r.json();if(!j.ok)throw new Error(j.error||"Server error");return j.data}finally{busy--}};
-const apply=d=>{if(!d)return;boards=d.boards||[];jobs=d.jobs||[];tasks=d.tasks||[];loaded=true;setStatus("");try{localStorage.setItem("tb.cache",JSON.stringify(d))}catch(e){}render()};
+const apply=d=>{if(!d)return;boards=d.boards||[];jobs=d.jobs||[];tasks=d.tasks||[];CONFIG=d.config||CONFIG;loaded=true;setStatus("");try{localStorage.setItem("tb.cache",JSON.stringify(d))}catch(e){}render()};
 
 const setMe=p=>{me=p;try{localStorage.setItem("tb.me",me)}catch(err){}};
 function askWho(title,cb){
@@ -192,6 +215,7 @@ function render(){
 }
 function renderHome(){
   document.title="Wobbly Task Board";
+  if(typeof renderSugs==="function"&&isOwner)try{renderSugs()}catch(e){}
   const bs=boards.slice().sort((a,b)=>Number(a.order||0)-Number(b.order||0));
   $("#boards").innerHTML=bs.map(b=>{const ts=boardTasks(b.id),n=ts.filter(isDone).length,p=ts.length?Math.round(n/ts.length*100):0;
     const mine=me?ts.filter(t=>!isDone(t)&&whoList(t).includes(me)).length:0;
@@ -325,7 +349,7 @@ function inviteSheet(b){
   if(!b)return;
   const list=()=>{const ms=membersOf(b);return ms.length?`<p class="d" style="margin:0 0 6px">On this board: ${ms.map(esc).join(", ")}</p>`:""};
   openSheet(`<h3>Invite a member</h3>
-   <p class="d" style="margin:0 0 8px">Type the name they'll show up as on ${esc(b.title)}. You'll get a link to text or email them. No account needed.</p>
+   <p class="d" style="margin:0 0 8px">Type the name they'll show up as on ${esc(b.title)}. You'll get a link to text or email them. The first time they open it, it asks them to install the app; after that it opens right in the app. No account needed.</p>
    <div id="iList">${list()}</div>
    <label class="f"><span>Display name</span><input id="iName" maxlength="30" autocomplete="off" placeholder="e.g. Sam"></label>
    <div class="msg" id="iMsg"></div>
@@ -338,10 +362,11 @@ function inviteSheet(b){
       if($("#iMake").disabled)return;$("#iMake").disabled=true;$("#iMsg").textContent="Saving…";
       try{
         apply(await call("addMember",b.id,n));b=boards.find(x=>x.id===b.id)||b;
-        const url=SITE+"?join="+encodeURIComponent(n)+"#"+encodeURIComponent(b.id),txt=`${n}, you're invited to the "${b.title}" task board:`;
+        const url=SITE+"invite.html?n="+encodeURIComponent(n)+"&b="+encodeURIComponent(b.id),txt=`${n}, you're invited to the "${b.title}" task board. Tap to get the app and open it:`;
+        const canShare=(window.WobblyApp&&WobblyApp.share)||navigator.share;
         $("#iList").innerHTML=list();$("#iMsg").textContent="";$("#iSend").hidden=false;
-        $("#iSend").innerHTML=`<p style="margin:6px 0 2px"><b>Invite ready for ${esc(n)}.</b> Send them this link:</p><p class="ilink">${esc(url)}</p><div class="row" style="justify-content:flex-start;margin:0 0 10px">${navigator.share?'<button class="btn primary" id="iShare">Share…</button>':""}<a class="btn" href="${esc("sms:?&body="+encodeURIComponent(txt+" "+url))}">Text</a><a class="btn" href="${esc("mailto:?subject="+encodeURIComponent("Join "+b.title)+"&body="+encodeURIComponent(txt+"\n\n"+url))}">Email</a><button class="btn" id="iCopy">Copy link</button></div>`;
-        if(navigator.share)$("#iShare").onclick=()=>navigator.share({title:"Wobbly Task Board",text:txt,url}).catch(()=>{});
+        $("#iSend").innerHTML=`<p style="margin:6px 0 2px"><b>Invite ready for ${esc(n)}.</b> Send them this link:</p><p class="ilink">${esc(url)}</p><div class="row" style="justify-content:flex-start;margin:0 0 10px">${canShare?'<button class="btn primary" id="iShare">Share…</button>':""}<a class="btn" href="${esc("sms:?&body="+encodeURIComponent(txt+" "+url))}">Text</a><a class="btn" href="${esc("mailto:?subject="+encodeURIComponent("Join "+b.title)+"&body="+encodeURIComponent(txt+"\n\n"+url))}">Email</a><button class="btn" id="iCopy">Copy link</button></div>`;
+        if(canShare)$("#iShare").onclick=()=>{if(window.WobblyApp&&WobblyApp.share)WobblyApp.share(txt+" "+url);else navigator.share({title:"Wobbly Task Board",text:txt,url}).catch(()=>{})};
         $("#iCopy").onclick=async()=>{try{await navigator.clipboard.writeText(url);$("#iCopy").textContent="Copied"}catch(e){$("#iMsg").textContent="Press and hold the link above to copy it."}};
         $("#iName").value="";$("#iMake").textContent="Invite another";$("#iClose").textContent="Done";
       }catch(e){$("#iMsg").textContent=e&&e.constructor===Error&&e.message?e.message:"Couldn't save — try again."}
@@ -406,7 +431,7 @@ $("#buildNow").onclick=async()=>{
   catch(e){alertBar("Couldn't send — try again.")}
   b.textContent="Build approved changes now";renderInbox();
 };
-async function loadInbox(){if(!isOwner)return;try{inbox=await call("ownerFeedback",owner);try{buildReq=(await (await fetch(API+"?action=buildStatus")).json()).data.requested||""}catch(e){}renderInbox()}catch(e){}}
+async function loadInbox(){if(!isOwner)return;call("ownerSuggestions",owner).then(r=>{sugs=r;renderSugs()}).catch(()=>{});if(!ai)call("aiStatus",owner).then(r=>{ai=r;renderSugs()}).catch(()=>{});try{inbox=await call("ownerFeedback",owner);try{buildReq=(await (await fetch(API+"?action=buildStatus")).json()).data.requested||""}catch(e){}renderInbox()}catch(e){}}
 $("#inbox").addEventListener("click",async e=>{
   const a=e.target.closest("[data-approve]"),s=e.target.closest("[data-skip]");if(!a&&!s)return;
   const id=(a||s).dataset[a?"approve":"skip"],n=document.querySelector(`[data-note="${CSS.escape(id)}"]`);
@@ -414,6 +439,136 @@ $("#inbox").addEventListener("click",async e=>{
   try{inbox=await call("decideFeedback",owner,id,a?"approve":"skip",n?n.value.trim():"");renderInbox()}catch(err){(a||s).disabled=false;alertBar("Couldn't save that — try again.")}
 });
 (async()=>{if(!owner)return;try{isOwner=await call("checkOwner",owner)}catch(e){}if(isOwner)loadInbox();else{try{localStorage.removeItem("tb.owner")}catch(e){}}})();
+
+/* ---------- Drop box: screenshots, emails, pasted text -> suggested tasks ---------- */
+let drop=[];
+const fileB64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]||"");r.onerror=no;r.readAsDataURL(f)});
+async function shrink(f){
+  try{const bmp=await createImageBitmap(f),m=1600,k=Math.min(1,m/Math.max(bmp.width,bmp.height));
+    const c=document.createElement("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    const u=c.toDataURL("image/jpeg",.85);return {mime:"image/jpeg",data:u.split(",")[1],url:u}}
+  catch(e){if(f.size>5e6)throw e;return {mime:f.type||"image/jpeg",data:await fileB64(f),url:""}}
+}
+const emailText=t=>{
+  t=String(t).replace(/\r/g,"");
+  if(/quoted-printable/i.test(t))t=t.replace(/=\n/g,"").replace(/=([0-9A-F]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));
+  t=t.split("\n").filter(l=>!(l.length>76&&!/\s/.test(l))&&!/^[A-Za-z0-9+/=]{60,}$/.test(l)).join("\n");
+  t=t.replace(/<style[\s\S]*?<\/style>/gi,"").replace(/<br\s*\/?>|<\/p>|<\/div>|<\/tr>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/[ \t]+/g," ").replace(/\n\s*\n+/g,"\n\n");
+  return t.slice(0,30000);
+};
+async function addDropFiles(list){
+  for(const f of list){
+    if(drop.length>=6){alertBar("Up to 6 items at a time.");break}
+    try{
+      if(/^image\//.test(f.type)||/\.(png|jpe?g|webp|heic|heif)$/i.test(f.name||"")){const im=await shrink(f);drop.push({kind:"image",name:f.name||"Screenshot",mime:im.mime,data:im.data,url:im.url})}
+      else if(/\.(eml|txt|msg)$/i.test(f.name||"")||/^text\/|rfc822/.test(f.type)){drop.push({kind:"email",name:f.name||"Email",text:emailText(await f.text())})}
+      else alertBar("That kind of file can't be read. Use a screenshot, a saved email (.eml) or text.");
+    }catch(e){alertBar("Couldn't open "+(f.name||"that file")+".")}
+  }
+  drawDrop();
+}
+function drawDrop(){const t=$("#dThumbs");if(!t)return;
+  t.innerHTML=drop.map((d,i)=>`<div class="thumb">${d.url?`<img src="${d.url}" alt="">`:`<span aria-hidden="true">${d.kind==="email"?"✉️":"🖼️"}</span>`}<span>${esc(d.name)}</span><button type="button" data-rm="${i}" aria-label="Remove ${esc(d.name)}">×</button></div>`).join("")}
+function dropSheet(files){
+  if(!$("#dZone")){
+    drop=[];
+    openSheet(`<h3>Make tasks from an email or screenshot</h3>
+     <p class="d" style="margin:0 0 10px">Drop in screenshots, a saved email, or paste the text. The board reads it and suggests tasks${isOwner?"":" for Ryan to approve"}.</p>
+     <div class="drop" id="dZone" tabindex="0" role="button"><b>Drop or tap to add</b>Screenshots, photos, saved emails (.eml) · You can also paste a screenshot</div>
+     <input type="file" id="dFile" multiple accept="image/*,.eml,.txt,message/rfc822,text/plain" hidden>
+     <div class="thumbs" id="dThumbs"></div>
+     <label class="f"><span>Or paste the email or notes here</span><textarea id="dText" rows="4" placeholder="Paste an email, a text message, or type notes"></textarea></label>
+     ${CONFIG.tasksEmail?`<p class="d">Or forward emails to <a href="mailto:${esc(CONFIG.tasksEmail)}">${esc(CONFIG.tasksEmail)}</a></p>`:""}
+     <div class="f"><span>From</span><div class="chips" id="dBy">${peopleFor(cur).map(p=>chip(p,"data-b",p===me)).join("")}</div></div>
+     <div class="msg" id="dMsg"></div>
+     <div class="row"><button class="btn" id="dClose">Close</button><button class="btn primary" id="dGo">Make tasks</button></div>`,()=>{
+      const z=$("#dZone"),inp=$("#dFile");
+      z.onclick=()=>inp.click();z.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();inp.click()}};
+      inp.onchange=()=>{addDropFiles([...inp.files]);inp.value=""};
+      z.ondragover=e=>{e.preventDefault();z.classList.add("over")};z.ondragleave=()=>z.classList.remove("over");
+      z.ondrop=e=>{e.preventDefault();e.stopPropagation();z.classList.remove("over");addDropFiles([...e.dataTransfer.files])};
+      $("#dThumbs").onclick=e=>{const b=e.target.closest("[data-rm]");if(b){drop.splice(+b.dataset.rm,1);drawDrop()}};
+      $("#dBy").onclick=e=>{const c=e.target.closest("[data-b]");if(!c)return;setMe(c.dataset.b);document.querySelectorAll("#dBy .chip").forEach(x=>x.setAttribute("aria-pressed",x.dataset.b===me))};
+      $("#dClose").onclick=closeSheet;
+      $("#dGo").onclick=async()=>{
+        const typed=$("#dText").value.trim(),emails=drop.filter(d=>d.kind==="email"),imgs=drop.filter(d=>d.kind==="image");
+        const text=[...emails.map(d=>"=== "+d.name+" ===\n"+d.text),typed].filter(Boolean).join("\n\n").slice(0,30000);
+        if(!text&&!imgs.length){$("#dMsg").textContent="Add a screenshot or some text first.";return}
+        if(!me){$("#dMsg").textContent="Tap your name first.";return}
+        const g=$("#dGo");if(g.disabled)return;g.disabled=true;$("#dMsg").textContent="Reading it… this takes a few seconds.";
+        try{
+          const r=await call("importDrop",{by:me,board:cur,kind:emails.length&&!imgs.length&&!typed?"email":"",text,files:imgs.map(d=>({name:d.name,mime:d.mime,data:d.data}))});
+          drop=[];
+          openSheet(`<h3>${r.count?`Found ${r.count} task${r.count>1?"s":""}`:"No tasks found"}</h3>
+            ${r.count?`<ul class="found">${r.items.map(t=>`<li>${esc(t.title)}${t.who?` <span class="d" style="display:inline">· ${esc(t.who)}</span>`:""}${t.when?` <span class="d" style="display:inline">· ${esc(t.when)}</span>`:""}</li>`).join("")}</ul>
+            <p class="d">${isOwner?"They're waiting in Suggested tasks on the home page. Add the ones you want.":"Ryan will check them, then they'll show up on the board."}</p>`:`<p class="d">Nothing in there looked like something to do. Try a clearer screenshot, or type the task yourself.</p>`}
+            <div class="row">${isOwner&&r.count?`<button class="btn" id="dSee">See suggestions</button>`:""}<button class="btn primary" id="dOk">OK</button></div>`,()=>{
+              $("#dOk").onclick=closeSheet;if($("#dSee"))$("#dSee").onclick=()=>{closeSheet();location.hash="";setTimeout(()=>$("#sugSec").scrollIntoView(),300)}});
+          if(isOwner)loadInbox();
+        }catch(e){g.disabled=false;$("#dMsg").textContent=String(e.message||"Couldn't read that — try again.")}
+      };
+    });
+  }
+  if(files&&files.length)addDropFiles(files);
+}
+$("#dropHome").onclick=()=>dropSheet();
+$("#dropBoard").onclick=()=>dropSheet();
+document.addEventListener("dragover",e=>{if([...(e.dataTransfer&&e.dataTransfer.types||[])].includes("Files")){e.preventDefault()}});
+document.addEventListener("drop",e=>{if(!e.dataTransfer||!e.dataTransfer.files.length)return;e.preventDefault();dropSheet([...e.dataTransfer.files])});
+document.addEventListener("paste",e=>{
+  const fs=[...(e.clipboardData&&e.clipboardData.files||[])].filter(f=>/^image\//.test(f.type));if(!fs.length)return;
+  if($("#layer").innerHTML&&!$("#dZone"))return;
+  e.preventDefault();dropSheet(fs);
+});
+/* Android app: items shared to Wobbly Task Board from other apps */
+window.tbCheckShared=()=>{try{if(!window.WobblyApp||!WobblyApp.takeShared)return;const s=WobblyApp.takeShared();if(!s)return;const d=JSON.parse(s);
+  const fs=(d.files||[]).map(f=>{const bin=atob(f.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new File([u],f.name||"Shared image",{type:f.mime||"image/jpeg"})});
+  dropSheet(fs);if(d.text)setTimeout(()=>{const t=$("#dText");if(t)t.value=d.text},50)}catch(e){}};
+setTimeout(window.tbCheckShared,600);
+
+/* ---------- Suggested tasks (owner) ---------- */
+let sugs=[],ai=null,sugSig="";
+function jobOptions(sel){
+  const bs=boards.slice().sort((a,b)=>Number(a.order||0)-Number(b.order||0));
+  return `<option value="">Pick a job…</option>`+bs.map(b=>{const js=boardJobs(b.id).sort((a,c)=>Number(a.order||0)-Number(c.order||0));
+    return js.length?`<optgroup label="${esc(b.title)}">${js.map(j=>`<option value="${esc(j.id)}"${j.id===sel?" selected":""}>${esc(j.title)}</option>`).join("")}</optgroup>`:""}).join("");
+}
+function renderSugs(){
+  $("#sugSec").hidden=!isOwner;if(!isOwner)return;
+  const sig=JSON.stringify([sugs.map(x=>x.id+x.status),jobs.map(j=>j.id+j.title+j.board),boards.map(b=>b.id+b.title),ai,PEOPLE.length]);
+  if(sig===sugSig)return;sugSig=sig;
+  const pend=sugs.filter(s=>s.status==="pending").sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  const doneN=sugs.filter(s=>s.status!=="pending").length;
+  $("#sugCount").hidden=!pend.length;$("#sugCount").textContent=pend.length+" new";
+  const box=$("#aiBox");
+  if(ai&&!ai.hasKey){box.hidden=false;box.innerHTML=`<p><b>Turn on the AI reader (one time).</b> It's free. Go to <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, sign in with your Google account, tap <b>Create API key</b>, copy it, and paste it here.</p>
+    <label class="f"><input id="aiKey" placeholder="Paste your Google AI key" autocomplete="off" spellcheck="false"></label><div class="row" style="justify-content:flex-start"><button class="btn primary" id="aiSave">Turn on</button></div><div class="msg" id="aiMsg"></div>`;
+    $("#aiSave").onclick=async()=>{const k=$("#aiKey").value.trim();if(!k)return;$("#aiSave").disabled=true;$("#aiMsg").textContent="Checking the key…";
+      try{ai=await call("setAIKey",owner,k);renderSugs();alertBar("AI reader is on.")}catch(e){$("#aiSave").disabled=false;$("#aiMsg").textContent=String(e.message||e)}}}
+  else if(ai){box.hidden=false;box.innerHTML=`<p>AI reader is on. Forward emails to <b>${esc(ai.address)}</b>${ai.mailOn?"":" (email pickup isn't switched on yet)"}.</p>`}
+  else box.hidden=true;
+  const srcLine=s=>[s.by||(s.from?"Email from "+s.from:""),s.source,when(s.at)].filter(Boolean).map(esc).join(" · ");
+  $("#sugs").innerHTML=pend.length?pend.map(s=>`<div class="fbitem sug" data-sug="${esc(s.id)}">
+    <div class="m">${srcLine(s)}${s.snippet?` · “${esc(s.snippet)}”`:""}</div>
+    <label class="f"><input data-k="title" value="${esc(s.title)}" aria-label="Task"></label>
+    <label class="f"><input data-k="detail" value="${esc(s.detail)}" placeholder="Details (optional)" aria-label="Details"></label>
+    <div class="two"><label class="f"><select data-k="job" aria-label="Job">${jobOptions(s.job)}</select></label><label class="f"><input data-k="when" value="${esc(s.when)}" placeholder="When (optional)" aria-label="When"></label></div>
+    <div class="chips" data-who>${peopleFor(s.board||"").map(p=>chip(p,"data-p",String(s.who||"").split(",").map(x=>x.trim()).includes(p))).join("")}</div>
+    <div class="row"><button class="btn" data-sskip>Skip</button><button class="btn primary" data-sadd>Add to board</button></div></div>`).join(""):
+    `<p class="d">Nothing waiting.${doneN?` ${doneN} handled in the last two weeks.`:""}</p>`;
+}
+$("#sugs").addEventListener("click",async e=>{
+  const card=e.target.closest("[data-sug]");if(!card)return;
+  const c=e.target.closest("[data-who] [data-p]");if(c){c.setAttribute("aria-pressed",c.getAttribute("aria-pressed")!=="true");return}
+  const add=e.target.closest("[data-sadd]"),skip=e.target.closest("[data-sskip]");if(!add&&!skip)return;
+  const v=k=>card.querySelector(`[data-k="${k}"]`).value.trim();
+  if(add&&!v("job")){alertBar("Pick which job this goes under.");card.querySelector('[data-k="job"]').focus();return}
+  if(add&&!v("title")){alertBar("Give the task a name.");return}
+  (add||skip).disabled=true;
+  const edit={title:v("title"),detail:v("detail"),job:v("job"),when:v("when"),who:[...card.querySelectorAll('[data-who] [aria-pressed="true"]')].map(x=>x.dataset.p)};
+  try{sugs=await call("decideSuggestion",owner,card.dataset.sug,add?"add":"skip",edit);renderSugs();if(add){alertBar("Added to the board.");load()}}
+  catch(err){(add||skip).disabled=false;alertBar(String(err.message||"Couldn't save that — try again."))}
+});
 
 render();
 if(joined)setTimeout(()=>{const s=document.createElement("div");s.className="note";s.style.cssText="position:fixed;left:12px;right:12px;top:12px;z-index:30";s.textContent="Welcome, "+joined+"! This phone will remember your name.";document.body.appendChild(s);setTimeout(()=>s.remove(),5000)},300);
